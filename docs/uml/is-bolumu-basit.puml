@@ -1,0 +1,140 @@
+' Cizim (sinif diyagrami 4096 pikseli asiyor, limit gerekli):
+'   java -DPLANTUML_LIMIT_SIZE=8192 -jar plantuml.jar -charset UTF-8 -tpng is-bolumu-basit.puml
+'   java -DPLANTUML_LIMIT_SIZE=8192 -jar plantuml.jar -charset UTF-8 -DDARK=1 -tpng -o dark is-bolumu-basit.puml
+
+@startuml is-bolumu-basit
+!include is-bolumu-tema.iuml
+title Webserv - İş bölümü (basit akış)
+
+skinparam shadowing false
+skinparam defaultFontName Monospaced
+skinparam ArrowFontColor $FG
+
+|$BG|Tarayıcı|
+|$A_BG|TARAF A — Taşıma|
+|$B_BG|TARAF B — Executor|
+
+|TARAF A — Taşıma|
+start
+:Config dosyasını oku;
+:Config'teki her adres:port için
+dinlemeye başla;
+
+repeat
+  |Tarayıcı|
+  :Sunucuya bağlan;
+  |TARAF A — Taşıma|
+  :Bağlantıyı kabul et;
+
+  |Tarayıcı|
+  :İsteği gönder
+  (parça parça gelebilir)>
+  |TARAF A — Taşıma|
+  repeat
+    :Gelen parçayı biriktir;
+  repeat while (Başlık kısmı tamamlandı mı?) is (hayır)
+  -> evet;
+  :Başlıkları çözümle
+  (metod, adres, başlıklar);
+  :Bağlantı bilgisini ekle
+  (istemci IP'si, port);
+
+  |TARAF B — Executor|
+  :İstek hangi kurala düşüyor?
+  (config'teki location);
+  :O kuralın body sınırını söyle>
+
+  |TARAF A — Taşıma|
+  if (Body sınırı aşılıyor mu?) then (evet)
+    :"Çok büyük" hatası iste>
+  else (hayır)
+    repeat
+      :Body parçasını biriktir;
+    repeat while (Body tamamlandı mı?) is (hayır)
+    -> evet;
+    :Hazır isteği teslim et>
+
+    |TARAF B — Executor|
+    if (Bu metoda izin var mı?) then (hayır)
+      :"İzin yok" hatası;
+    else (evet)
+      switch (İstek ne istiyor?)
+      case (yönlendirme)
+        :Yönlendirme cevabı hazırla;
+      case (dosya / dizin)
+        :Dosyayı diskte ara;
+        if (Bulundu mu?) then (hayır)
+          :"Bulunamadı" hatası;
+        elseif (Dizin mi?) then (evet)
+          :Varsayılan dosyayı ya da
+          dizin listesini hazırla;
+        else (dosya)
+          :Dosya içeriğini cevaba koy;
+        endif
+      case (yükleme)
+        :Dosyayı yükleme dizinine kaydet;
+        :"Oluşturuldu" cevabı hazırla;
+      case (silme)
+        :Dosyayı diskten sil;
+        :"Silindi" cevabı hazırla;
+      case (script)
+        :Script'i başlat;
+        :"Henüz hazır değil,
+        şu kanalları izle" de>
+        |TARAF A — Taşıma|
+        repeat
+          :Kanalları diğer bağlantılarla
+          birlikte izle;
+          |TARAF B — Executor|
+          :Kanal hazırsa script'e veri ver
+          ya da çıktısını al;
+          |TARAF A — Taşıma|
+        repeat while (Script bitti mi?) is (hayır)
+        -> evet;
+        |TARAF B — Executor|
+        :Script çıktısını cevaba çevir;
+        |TARAF A — Taşıma|
+        :Kanalları izlemeyi bırak;
+        |TARAF B — Executor|
+        :Script'i temizle
+        (süreci topla, kanalları kapat);
+      endswitch
+    endif
+  endif
+
+  |TARAF B — Executor|
+  :Hata varsa config'teki
+  hata sayfasını ya da
+  varsayılan sayfayı kullan;
+  :Cevabı teslim et>
+
+  |TARAF A — Taşıma|
+  repeat
+    :Cevabın bir parçasını gönder;
+  repeat while (Hepsi gitti mi?) is (hayır)
+  -> evet;
+  |Tarayıcı|
+  :Cevabı göster<
+
+  |TARAF A — Taşıma|
+repeat while (Bağlantı açık kalacak mı?) is (evet)
+-> hayır;
+:Bağlantıyı kapat;
+stop
+
+|TARAF A — Taşıma|
+floating note left
+  **A'nın kuralı**
+  Tarayıcıyla sadece A konuşur.
+  Hiç cevap vermeyen bağlantıyı
+  süre dolunca A kapatır.
+end note
+
+|TARAF B — Executor|
+floating note right
+  **B'nin kuralı**
+  B tarayıcıyı hiç görmez.
+  Bekleme gerektiren her işte
+  A'nın haber vermesini bekler.
+end note
+@enduml

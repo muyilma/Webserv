@@ -1,0 +1,413 @@
+' Cizim (sinif diyagrami 4096 pikseli asiyor, limit gerekli):
+'   java -DPLANTUML_LIMIT_SIZE=8192 -jar plantuml.jar -charset UTF-8 -tpng is-bolumu.puml
+'   java -DPLANTUML_LIMIT_SIZE=8192 -jar plantuml.jar -charset UTF-8 -DDARK=1 -tpng -o dark is-bolumu.puml
+
+@startuml is-bolumu-siniflar
+!include is-bolumu-tema.iuml
+title Webserv - İş bölümü (sınıf görünümü)
+
+skinparam linetype ortho
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+top to bottom direction
+skinparam defaultFontName Monospaced
+skinparam packageStyle rectangle
+skinparam nodesep 20
+skinparam ranksep 60
+hide empty members
+
+skinparam package {
+  BorderThickness 2
+  FontSize 15
+  FontStyle bold
+}
+
+' =====================================================================
+'  TARAF A : Taşıma katmanı
+' =====================================================================
+package "TARAF A — Taşıma katmanı\n(poll, bağlantı, parser, config parser)" as A $A_BG {
+
+  class Server <<event loop>> {
+    - std::vector<pollfd> pollfds
+    - std::map<int, listensockt*> listeners
+    - std::map<int, clientsockt*> clients
+    - std::map<int, clientsockt*> cgi_fds
+    --
+    + run(): void
+    - acceptClient(listener): void
+    - handleRead(client): void
+    - handleWrite(client): void
+    - registerCgi(client, cgi): void
+    - checkTimeouts(): void
+    - closeClient(fd: int): void
+  }
+
+  abstract class sockt {
+    # int socket_nbr
+    --
+    + ft_close(): void
+    + getSocket_nbr(): int
+  }
+
+  class listensockt {
+    - std::string host
+    - int port
+    - std::vector<size_t> server_indices
+    --
+    + ft_bind(): int
+    + ft_listen(): int
+    + ft_accept(): int
+  }
+
+  class clientsockt {
+    - ConnState state
+    - std::string readBuffer
+    - std::string writeBuffer
+    - size_t sent_bytes
+    - time_t last_activity
+    - HttpRequest request
+    - HttpResponse response
+    - CgiProcess* cgi
+    --
+    + ft_recv(): ssize_t
+    + ft_handleWrite(): WriteResult
+  }
+
+  enum ConnState {
+    READING_HEADERS
+    READING_BODY
+    EXECUTING
+    CGI_WAIT
+    WRITING
+    CLOSING
+  }
+
+  class RequestParser {
+    + is_complete(buf, prev_size): bool
+    + parseHead(buf, req: HttpRequest&): ParseState
+    + parseBody(buf, req: HttpRequest&): ParseState
+    - decodeChunked(buf, out): ParseState
+  }
+
+  class ConfigParser {
+    + parse(path): Config
+    - tokenize(): void
+    - parseServer(): ServerConfig
+    - parseLocation(): LocationConfig
+  }
+}
+
+' =====================================================================
+'  ORTAK SÖZLEŞME
+' =====================================================================
+package "ORTAK SÖZLEŞME\n(ilk gün birlikte yazılır, tek başına değiştirilmez)" as C $C_BG {
+
+  class HttpRequest <<A doldurur, B okur>> {
+    + std::string method
+    + std::string path
+    + std::string query
+    + std::string version
+    + std::map<std::string, std::string> headers
+    + std::string body
+    --
+    + std::string remote_addr
+    + int server_port
+  }
+
+  class HttpResponse <<B doldurur, A gönderir>> {
+    + int status
+    + std::map<std::string, std::string> headers
+    + std::string body
+    --
+    + serialize(): std::string
+  }
+
+  class ExecResult {
+    + Kind kind
+    + HttpResponse response
+    + CgiProcess* cgi
+  }
+
+  enum "ExecResult::Kind" as Kind {
+    RESPONSE_READY
+    CGI_PENDING
+  }
+
+  class Config {
+    + std::vector<ServerConfig> servers
+  }
+
+  class ServerConfig {
+    + std::vector<Listen> listens
+    + std::string root
+    + std::string index
+    + size_t client_max_body_size
+    + std::map<int, std::string> error_pages
+    + std::vector<LocationConfig> locations
+  }
+
+  class LocationConfig {
+    + std::string path
+    + std::string root
+    + std::string index
+    + std::vector<std::string> allowed_methods
+    + bool autoindex
+    + size_t client_max_body_size
+    + std::string upload_store
+    + int redirect_code
+    + std::string redirect_target
+    + std::map<std::string, std::string> cgi_pass
+  }
+
+  enum ParseState {
+    PARSE_OK
+    PARSE_INCOMPLETE
+    PARSE_ERROR
+  }
+}
+
+' =====================================================================
+'  TARAF B : Executor
+' =====================================================================
+package "TARAF B — Executor\n(yönlendirme, metodlar, hata sayfaları, CGI)" as B $B_BG {
+
+  class Executor {
+    + execute(req, server): ExecResult
+    --
+    - handleGet(req, loc): HttpResponse
+    - handlePost(req, loc): HttpResponse
+    - handleDelete(req, loc): HttpResponse
+    - handleRedirect(loc): HttpResponse
+    - autoindex(dir): HttpResponse
+    - resolvePath(req, loc): std::string
+  }
+
+  class Router <<A de çağırır>> {
+    + {static} matchLocation(server, path)\n      : const LocationConfig*
+    + {static} effectiveBodyLimit(server, loc): size_t
+  }
+
+  class ErrorPages {
+    + {static} build(status, server): HttpResponse
+    - {static} defaultPage(status: int): std::string
+    - {static} reasonPhrase(status: int): std::string
+  }
+
+  class CgiProcess {
+    - pid_t pid
+    - int stdin_pipe
+    - int stdout_pipe
+    - size_t body_sent
+    - std::string output
+    --
+    + ~CgiProcess()
+    + start(req, loc, script_path): bool
+    + getWriteFd(): int
+    + getReadFd(): int
+    + onWritable(): bool
+    + onReadable(): bool
+    + isFinished(): bool
+    + toResponse(): HttpResponse
+    - buildEnv(req, loc): char**
+  }
+}
+
+' ---------------------------------------------------------------------
+'  İlişkiler
+' ---------------------------------------------------------------------
+sockt <|-- listensockt
+sockt <|-- clientsockt
+clientsockt --> ConnState
+Server "1" o-- "*" listensockt
+Server "1" o-- "*" clientsockt
+Server ..> RequestParser : kullanır
+Server ..> ConfigParser : başlangıçta
+clientsockt *-- HttpRequest
+clientsockt *-- HttpResponse
+RequestParser ..> HttpRequest : doldurur
+RequestParser ..> ParseState
+ConfigParser ..> Config : üretir
+
+Config "1" *-- "*" ServerConfig
+ServerConfig "1" *-- "*" LocationConfig
+ExecResult --> Kind
+ExecResult *-- HttpResponse
+
+Server ..> Executor : **execute()**
+Server ..> Router : **413 kararı için**\nheader'lar bitince
+Server ..> CgiProcess : fd'leri poll'a\nkaydeder, delete
+Server ..> ErrorPages : **400 / 408 / 413**
+Executor ..> Router
+Executor ..> ErrorPages
+Executor ..> CgiProcess : başlatır
+Executor ..> ExecResult : döndürür
+Executor ..> HttpRequest : okur
+CgiProcess ..> HttpResponse : üretir
+
+A -[hidden]down- C
+C -[hidden]down- B
+
+note bottom of A
+  **A'nın sorumluluğu biter:**
+  request tamamen okunduğunda
+  (header + çözülmüş body).
+  Hiçbir dosya sistemi işlemi
+  ve fork burada yapılmaz.
+end note
+
+note bottom of B
+  **B hiçbir zaman soket görmez.**
+  recv/send/poll çağırmaz.
+  CGI pipe'larında bile okuma/yazma
+  sadece A'nın poll'u haber verince
+  onWritable()/onReadable() ile olur.
+end note
+
+note bottom of HttpRequest
+  **remote_addr / server_port**
+  bağlantıdan gelir, A doldurur.
+  B, CGI ortamı için okur
+  (REMOTE_ADDR, SERVER_PORT).
+end note
+
+note bottom of CgiProcess
+  **Sahibi B.** Süreç, pipe ve temizlik
+  CgiProcess'te. A sadece pointer tutar.
+  --
+  getWriteFd()/getReadFd() == -1
+    -> A o fd'yi poll'a eklemez
+  onWritable()/onReadable() == true
+    -> o yön bitti, A fd'yi çıkarır
+  pipe'ta POLLHUP -> A onReadable() çağırır
+  --
+  **Bitiş / zaman aşımı / bağlantı koptu:**
+  1. A fd'leri poll'dan ÇIKARIR
+  2. A delete eder
+  3. ~CgiProcess(): kill + waitpid,
+     pipe'ları kapatır
+  Zaman aşımında A önce 504 gönderir.
+end note
+
+note bottom of Router
+  Location seçimi B'ye ait,
+  ama A body'yi okumaya
+  başlamadan önce sınırı
+  bilmeli. Bu yüzden ayrı ve
+  statik: iki taraf da çağırır.
+end note
+@enduml
+
+
+@startuml is-bolumu-akis
+!include is-bolumu-tema.iuml
+title Webserv - İş bölümü (bir isteğin yolculuğu)
+
+skinparam shadowing false
+skinparam defaultFontName Monospaced
+skinparam sequenceMessageAlign left
+skinparam BoxPadding 12
+skinparam ParticipantPadding 12
+autonumber "<b>00"
+
+actor "Tarayıcı" as Browser
+
+box "TARAF A — Taşıma katmanı" $A_BG
+  participant "Server\n(poll döngüsü)" as Loop
+  participant "clientsockt" as Conn
+  participant "RequestParser" as Parser
+end box
+
+box "TARAF B — Executor" $B_BG
+  participant "Router" as Router
+  participant "Executor" as Exec
+  participant "CgiProcess" as Cgi
+  participant "ErrorPages" as Err
+end box
+
+participant "CGI çocuk\nsüreci" as Child $CHILD_BG
+
+== Bağlantı ==
+Browser -> Loop : TCP connect
+Loop -> Loop : POLLIN (listen fd)\naccept + O_NONBLOCK
+Loop -> Conn : new clientsockt\nstate = READING_HEADERS
+
+== Header'lar ==
+Browser -> Conn : bayt akışı
+Loop -> Conn : POLLIN -> ft_recv()
+Conn -> Parser : is_complete(buf, prev)
+Parser --> Conn : true
+Conn -> Parser : parseHead(buf, req)
+Parser --> Conn : PARSE_OK / PARSE_ERROR
+alt PARSE_ERROR
+  Conn -> Err : build(400, server)
+  Err --> Conn : HttpResponse
+  Conn -> Conn : state = WRITING
+end
+
+Conn -> Router : matchLocation(server, req.path)
+Router --> Conn : const LocationConfig*
+Conn -> Router : effectiveBodyLimit()
+Router --> Conn : sınır
+alt Content-Length > sınır
+  Conn -> Err : build(413, server)
+  Err --> Conn : HttpResponse
+  Conn -> Conn : state = WRITING
+end
+
+== Body ==
+Conn -> Conn : state = READING_BODY
+loop body bitene kadar (her POLLIN'de tek recv)
+  Loop -> Conn : ft_recv()
+  Conn -> Parser : parseBody(buf, req)
+  Parser --> Conn : INCOMPLETE / OK
+end
+Conn -> Conn : state = EXECUTING\nreq.remote_addr, req.server_port doldurulur
+
+== Sınır: A -> B ==
+Loop -> Exec : execute(req, server)
+
+alt Statik dosya / upload / delete / redirect / hata
+  Exec -> Router : matchLocation()
+  Exec -> Exec : handleGet / handlePost /\nhandleDelete / handleRedirect
+  Exec --> Loop : ExecResult{ RESPONSE_READY, response }
+
+else CGI uzantısı eşleşti
+  Exec -> Cgi : start(req, loc, script)
+  Cgi -> Child : pipe + fork + execve
+  Exec --> Loop : ExecResult{ CGI_PENDING, cgi }
+
+  == Sınır: B -> A (fd'ler poll'a girer) ==
+  Loop -> Loop : registerCgi()\nstdin_pipe -> POLLOUT\nstdout_pipe -> POLLIN\nstate = CGI_WAIT
+
+  loop body tamamen yazılana kadar
+    Loop -> Cgi : POLLOUT -> onWritable()
+    Cgi -> Child : write (tek çağrı)
+  end
+  Cgi -> Child : stdin kapat (EOF)
+
+  loop çıktı bitene kadar
+    Loop -> Cgi : POLLIN -> onReadable()
+    Child -> Cgi : read (tek çağrı)
+  end
+  Cgi -> Child : waitpid (WNOHANG)
+  Loop -> Cgi : isFinished() / toResponse()
+  Cgi --> Loop : HttpResponse
+
+  == Temizlik (bitiş, zaman aşımı ya da bağlantı koptu) ==
+  opt zaman aşımı
+    Loop -> Err : build(504, server)
+    Err --> Loop : HttpResponse
+  end
+  Loop -> Loop : CGI fd'lerini poll'dan ÇIKAR
+  Loop -> Cgi : delete cgi
+  Cgi -> Child : ~CgiProcess(): kill + waitpid\npipe'ları kapat
+end
+
+== Sınır: B -> A ==
+Loop -> Conn : writeBuffer = response.serialize()\nstate = WRITING
+loop writeBuffer boşalana kadar
+  Loop -> Conn : POLLOUT -> ft_handleWrite()
+  Conn -> Browser : send (tek çağrı, kısmi olabilir)
+end
+Conn -> Conn : keep-alive ise READING_HEADERS\ndeğilse CLOSING
+@enduml
