@@ -1,13 +1,11 @@
-' Cizim (acik ve karanlik):
+' A / B sözleşmesi: tek kapı
+' Sadece A ile B arasındaki sözleşme gösterilir; iki tarafın iç sınıfları ve fonksiyonları kasıtlı olarak yoktur.
 '   java -DPLANTUML_LIMIT_SIZE=8192 -jar plantuml.jar -charset UTF-8 -tpng sozlesme.puml
 '   java -DPLANTUML_LIMIT_SIZE=8192 -jar plantuml.jar -charset UTF-8 -DDARK=1 -tpng -o dark sozlesme.puml
-'
-' Bu dosya SADECE A ile B arasindaki sozlesmeyi gosterir.
-' A'nin ve B'nin kendi icindeki siniflar ve fonksiyonlar kasitli olarak yoktur.
 
 @startuml sozlesme-yapi
 !include tema.iuml
-title Webserv - A / B sözleşmesi (yapı)
+title Webserv - A / B sözleşmesi: tek kapı (yapı)
 
 allowmixing
 skinparam linetype ortho
@@ -15,8 +13,8 @@ skinparam classAttributeIconSize 0
 skinparam shadowing false
 skinparam defaultFontName Monospaced
 skinparam packageStyle rectangle
-skinparam nodesep 30
-skinparam ranksep 70
+skinparam nodesep 40
+skinparam ranksep 60
 hide empty members
 
 skinparam package {
@@ -33,13 +31,39 @@ skinparam rectangle {
   BorderColor $LINE
 }
 
-rectangle "TARAF A — Taşıma\n\nİçi A'ya ait.\nSoket, poll, bağlantı,\nrequest parser, config parser." as A $A_BG
-rectangle "TARAF B — Executor\n\nİçi B'ye ait.\nYönlendirme, metodlar,\nhata sayfaları, CGI." as B $B_BG
+rectangle "TARAF A — Taşıma\n\nİçi A'ya ait.\nSoket, poll, bağlantı,\nparser, config parser,\nzaman aşımı." as A $A_BG
+rectangle "TARAF B — Executor\n\nİçi B'ye ait.\nYönlendirme, dosyalar,\nhata sayfaları, CGI.\n(A bunların hiçbirini görmez)" as B $B_BG
 
-' =====================================================================
-'  VERİ SÖZLEŞMESİ
-' =====================================================================
-package "VERİ SÖZLEŞMESİ\n(includes/ — tek başına değiştirilmez)" as D $C_BG {
+package "ARAYÜZ SÖZLEŞMESİ\n(tek kapı)" as I $C_BG {
+
+  class RequestHandler <<B yazar, A kullanır>> {
+    + RequestHandler(const ServerConfig& server)
+    + ~RequestHandler()
+    --
+    + bodyLimit(const HttpRequest& req): size_t
+    + handle(const HttpRequest& req): Step
+    + onReady(int fd, short revents): Step
+    + error(int status): HttpResponse
+  }
+
+  class Step <<B döndürür, A uygular>> {
+    + Kind kind
+    + HttpResponse response
+    + std::vector<WatchFd> watch
+  }
+
+  enum "Step::Kind" as Kind {
+    RESPOND
+    WAIT
+  }
+
+  class WatchFd {
+    + int fd
+    + short events
+  }
+}
+
+package "VERİ SÖZLEŞMESİ" as D $C_BG {
 
   class HttpRequest <<A doldurur, B okur>> {
     + std::string method
@@ -48,7 +72,6 @@ package "VERİ SÖZLEŞMESİ\n(includes/ — tek başına değiştirilmez)" as D
     + std::string version
     + std::map<std::string, std::string> headers
     + std::string body
-    --
     + std::string remote_addr
     + int server_port
   }
@@ -59,17 +82,6 @@ package "VERİ SÖZLEŞMESİ\n(includes/ — tek başına değiştirilmez)" as D
     + std::string body
     --
     + serialize() const: std::string
-  }
-
-  class ExecResult <<B döndürür, A okur>> {
-    + Kind kind
-    + HttpResponse response
-    + CgiProcess* cgi
-  }
-
-  enum "ExecResult::Kind" as Kind {
-    RESPONSE_READY
-    CGI_PENDING
   }
 
   class Config <<A üretir, B okur>> {
@@ -104,152 +116,52 @@ package "VERİ SÖZLEŞMESİ\n(includes/ — tek başına değiştirilmez)" as D
   }
 }
 
-' =====================================================================
-'  ARAYÜZ SÖZLEŞMESİ
-' =====================================================================
-package "ARAYÜZ SÖZLEŞMESİ\n(B sağlar, A çağırır — sadece imzalar)" as I $C_BG {
-
-  class Executor {
-    + {static} execute(const HttpRequest&, const ServerConfig&)\n      : ExecResult
-  }
-
-  class Router {
-    + {static} matchLocation(const ServerConfig&, const std::string& path)\n      : const LocationConfig*
-    + {static} effectiveBodyLimit(const ServerConfig&, const LocationConfig*)\n      : size_t
-  }
-
-  class ErrorPages {
-    + {static} build(int status, const ServerConfig&)\n      : HttpResponse
-  }
-
-  class CgiProcess {
-    + ~CgiProcess()
-    + getWriteFd() const: int
-    + getReadFd() const: int
-    + onWritable(): bool
-    + onReadable(): bool
-    + isFinished(): bool
-    + toResponse() const: HttpResponse
-  }
-}
-
-' ---------------------------------------------------------------------
-'  Veri ilişkileri
-' ---------------------------------------------------------------------
+Step --> Kind
+Step *-- HttpResponse
+Step "1" *-- "*" WatchFd
 Config "1" *-- "*" ServerConfig
 ServerConfig "1" *-- "*" LocationConfig
 ServerConfig "1" *-- "*" Listen
-ExecResult --> Kind
-ExecResult *-- HttpResponse
-ExecResult o-- CgiProcess
 
-' ---------------------------------------------------------------------
-'  Sözleşme okları
-' ---------------------------------------------------------------------
-' Veri sınıflarında kimin doldurduğu / okuduğu stereotipte yazılı,
-' ok karmaşası olmasın diye burada ayrıca çizilmiyor.
-A -[hidden]down- D
-B -[hidden]down- I
+A ..> RequestHandler : **oluşturur, çağırır, siler**
+B ..|> RequestHandler : sağlar
 
-' Kesik ok: A çağırır.  Boş üçgenli kesik ok: B sağlar.
-A ..> Executor
-A ..> Router
-A ..> ErrorPages
-A ..> CgiProcess : **delete de eder**
+I -[hidden]down- D
 
-B ..|> Executor
-B ..|> Router
-B ..|> ErrorPages
-B ..|> CgiProcess
-
-' ---------------------------------------------------------------------
-'  Kurallar
-' ---------------------------------------------------------------------
-note right of HttpRequest
-  **Kurallar**
-  A, request tamamen okunduktan sonra doldurur.
-  body: chunked geldiyse çözülmüş hali.
-  remote_addr / server_port: bağlantıdan gelir,
-  B bunları CGI ortamı için kullanır.
+note right of RequestHandler
+  **Her istek için bir tane.**
+  A oluşturur, A siler.
   --
-  **KARAR BEKLİYOR**
-  ? headers anahtarları küçük harf mi
-  ? path içindeki %XX çözülmüş mü
-  ? bilinmeyen metodu A mı reddeder, B mi
-end note
-
-note right of HttpResponse
-  **Kurallar**
-  A, serialize() çıktısını olduğu gibi gönderir,
-  içine bakmaz.
-  Content-Length'i serialize() hesaplar.
+  1. bodyLimit()  header'lar bitince
+  2. handle()     istek tamamen okununca
+  3. onReady()    watch'taki bir fd hazır olunca
+  4. error()      A'nın kendi bulduğu hatalar
   --
-  **KARAR BEKLİYOR**
-  ? Connection header'ını kim koyar
+  ~RequestHandler(): B'nin açtığı her şeyi
+  kapatır (dosya, pipe, süreç).
 end note
 
-note bottom of LocationConfig
-  **Kurallar**
-  A üretir, B sadece okur, kimse değiştirmez.
-  Config dosyası bu alanlara sığmak zorunda.
+note right of Step
+  **RESPOND** -> response gönderilir,
+               handler silinir
+  **WAIT**    -> watch'taki fd'ler poll'a eklenir,
+               response kullanılmaz
   --
-  **KARAR BEKLİYOR**
-  ? location'da olmayan root / index / body sınırı
-    server'dan kopyalanır mı
-  ? allowed_methods boşsa anlamı
-  ? redirect_code == 0 "yönlendirme yok" mu
-  ? cgi_pass anahtarı ".php" mi "php" mi
-  ? path sonunda '/' olabilir mi
-  ? alanların başlangıç değerleri
-end note
-
-note bottom of Router
-  A, header'lar biter bitmez body sınırını
-  öğrenmek için çağırır.
-  Eşleşme yoksa NULL.
-end note
-
-note bottom of ErrorPages
-  Tüm hata cevapları buradan geçer,
-  config'teki error_page burada uygulanır.
-  A: 400, 408, 413, 504
-  B: diğerleri
-end note
-
-note bottom of CgiProcess
-  **Sahibi B.** Süreç, pipe ve temizlik B'de.
-  A yalnızca pointer'ı tutar ve olayları bildirir.
-  --
-  getWriteFd() / getReadFd() == -1
-    -> A o fd'yi poll'a eklemez
-  onWritable() / onReadable() tek okuma/yazma yapar
-    true -> o yön bitti, A fd'yi poll'dan çıkarır
-  pipe'ta POLLHUP -> A onReadable() çağırır
-  --
-  **Bitiş, zaman aşımı ya da bağlantı koptu:**
-  1. A fd'leri poll'dan ÇIKARIR
-  2. A delete eder
-  3. ~CgiProcess(): kill + waitpid, pipe'ları kapatır
-  Zaman aşımında A önce 504 gönderir.
-end note
-
-note bottom of ExecResult
-  RESPONSE_READY -> response gönderilir
-  CGI_PENDING    -> cgi izlenir
-                    (response kullanılmaz)
+  Her WAIT'teki watch listesi
+  bir öncekinin yerine geçer.
 end note
 @enduml
 
 
 @startuml sozlesme-akis
 !include tema.iuml
-title Webserv - A / B sözleşmesi (bir isteğin yolculuğu)
+title Webserv - A / B sözleşmesi: tek kapı (bir isteğin yolculuğu)
 
 skinparam shadowing false
 skinparam defaultFontName Monospaced
 skinparam sequenceMessageAlign left
 skinparam BoxPadding 12
-skinparam ParticipantPadding 20
+skinparam ParticipantPadding 30
 autonumber "<b>00"
 
 actor "Tarayıcı" as Browser
@@ -259,89 +171,119 @@ box "TARAF A — Taşıma" $A_BG
 end box
 
 box "TARAF B — Executor" $B_BG
-  participant "B" as B
+  participant "RequestHandler" as H
 end box
 
-participant "CGI\nsüreci" as Child $CHILD_BG
-
-note over A, B
-  Sadece A ile B arasındaki çağrılar gösterilir.
-  "note over A" / "note over B" = o tarafın kendi işi, nasıl yapılacağı serbest.
+note over A, H
+  A ile B arasındaki tek kapı RequestHandler.
+  "note over A" / "note over H" = o tarafın kendi işi, nasıl yapılacağı serbest.
 end note
-
-== Başlangıç ==
-note over A : config dosyasını okur,\nConfig üretir, portları açar
 
 == Header'lar ==
 Browser -> A : istek
 note over A : header'ları okur
 
 alt header bozuk
-  A -> B : ErrorPages::build(400, server)
-  B --> A : HttpResponse
+  note over A : henüz handler yok,\nsunucu config'i ile oluşturur
+  A -> H ** : new RequestHandler(server)
+  A -> H : error(400)
+  H --> A : HttpResponse
+  A -> H !! : delete
+  A -> Browser : cevap
 end
 
-A -> B : Router::matchLocation(server, path)
-B --> A : const LocationConfig*  (yoksa NULL)
-A -> B : Router::effectiveBodyLimit(server, loc)
-B --> A : size_t
+A -> H ** : new RequestHandler(server)
+A -> H : bodyLimit(req)
+H --> A : size_t
 
 alt Content-Length > sınır
-  A -> B : ErrorPages::build(413, server)
-  B --> A : HttpResponse
-end
-
-opt istemci süre içinde göndermedi
-  A -> B : ErrorPages::build(408, server)
-  B --> A : HttpResponse
+  A -> H : error(413)
+  H --> A : HttpResponse
+  A -> H !! : delete
+  A -> Browser : cevap
 end
 
 == Body ==
-note over A : body'yi okur (chunked ise çözer),\nHttpRequest'i doldurur\n(remote_addr, server_port dahil)
+note over A : body'yi okur, HttpRequest'i doldurur
 
-== Sınır: A -> B ==
-A -> B : Executor::execute(req, server)
+== İstek hazır ==
+A -> H : handle(req)
+note over H : ne yapacağına karar verir\n(dosya, yükleme, silme,\nyönlendirme, CGI...)
 
-alt cevap hazır
-  note over B : isteği işler
-  B --> A : ExecResult{ RESPONSE_READY, response }
+alt Step: RESPOND
+  H --> A : Step{ RESPOND, response }
 
-else CGI
-  B -> Child : başlatır (B'nin işi)
-  B --> A : ExecResult{ CGI_PENDING, cgi }
+else Step: WAIT
+  H --> A : Step{ WAIT, watch = [fd1 POLLOUT, fd2 POLLIN] }
+  note over A : watch'taki fd'leri poll'a ekler
 
-  A -> B : cgi->getWriteFd() / cgi->getReadFd()
-  B --> A : fd  (-1 ise izlenmez)
-  note over A : fd'leri poll'a ekler
-
-  loop yazma bitene kadar (POLLOUT)
-    A -> B : cgi->onWritable()
-    B -> Child : body parçası
-    B --> A : true -> yazma bitti, A fd'yi çıkarır
+  loop Step WAIT olduğu sürece
+    note over A : poll, watch'taki bir fd'yi\nhazır bildirir
+    A -> H : onReady(fd, revents)
+    alt hâlâ bekliyor
+      H --> A : Step{ WAIT, watch = [fd2 POLLIN] }
+      note over A : eski listeyi atar,\nyenisini poll'a koyar
+    else bitti
+      H --> A : Step{ RESPOND, response }
+    end
   end
-
-  loop okuma bitene kadar (POLLIN / POLLHUP)
-    A -> B : cgi->onReadable()
-    Child -> B : çıktı parçası
-    B --> A : true -> EOF, A fd'yi çıkarır
-  end
-
-  A -> B : cgi->isFinished()
-  B --> A : true
-  A -> B : cgi->toResponse()
-  B --> A : HttpResponse
-
-  == Temizlik (bitiş, zaman aşımı ya da bağlantı koptu) ==
-  opt zaman aşımı
-    A -> B : ErrorPages::build(504, server)
-    B --> A : HttpResponse
-  end
-  note over A : 1. CGI fd'lerini poll'dan ÇIKARIR
-  A -> B : 2. delete cgi
-  B -> Child : 3. ~CgiProcess(): kill + waitpid,\n   pipe'ları kapatır
 end
 
-== Sınır: B -> A ==
-note over A : response.serialize() çıktısını\nparça parça gönderir
-A -> Browser : cevap
+== Cevap ==
+note over A : 1. watch'taki fd'leri poll'dan çıkarır
+A -> H !! : 2. delete
+note over H : ~RequestHandler():\naçtığı her şeyi kapatır
+A -> Browser : 3. response.serialize() gönderilir
+
+== Zaman aşımı ya da istemci koptu ==
+note over A : 1. watch'taki fd'leri poll'dan çıkarır
+opt zaman aşımı ve istemci hâlâ bağlı
+  A -> H : error(WAIT'teyse 504, değilse 408)
+  H --> A : HttpResponse
+  A -> Browser : cevap
+end
+A -> H !! : 2. delete
+@enduml
+
+
+@startuml sozlesme-yasam
+!include tema.iuml
+title Webserv - RequestHandler'ın yaşamı (A'nın gözünden)
+
+skinparam shadowing false
+skinparam defaultFontName Monospaced
+
+<style>
+stateDiagram {
+  state { BackgroundColor $BOX; LineColor $LINE; FontColor $FG }
+  arrow { LineColor $LINE; FontColor $FG }
+  circle { BackgroundColor $FG; LineColor $FG }
+}
+</style>
+
+[*] --> Olusturuldu : header'lar bitti\nnew RequestHandler(server)
+
+state "Oluşturuldu" as Olusturuldu
+state "Body okunuyor" as Body
+state "Bekliyor (WAIT)" as Wait
+state "Cevap hazır (RESPOND)" as Respond
+state "Silindi" as Silindi
+
+Olusturuldu --> Body : bodyLimit(req)\nsınır aşılmadı
+Olusturuldu --> Respond : bodyLimit(req)\nsınır aşıldı -> error(413)
+
+Body --> Respond : handle(req)\n-> RESPOND
+Body --> Wait : handle(req)\n-> WAIT
+
+Wait --> Wait : onReady(fd, revents)\n-> WAIT (yeni watch)
+Wait --> Respond : onReady(fd, revents)\n-> RESPOND
+
+Body --> Respond : zaman aşımı\n-> error(408)
+Wait --> Respond : zaman aşımı\n-> error(504)
+
+Respond --> Silindi : fd'leri çıkar\ndelete
+Body --> Silindi : istemci koptu\ndelete
+Wait --> Silindi : istemci koptu\nfd'leri çıkar, delete
+
+Silindi --> [*] : response gönderildi\nya da bağlantı kapandı
 @enduml
