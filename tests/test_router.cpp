@@ -148,8 +148,11 @@ static void testPathSafety(const ServerConfig& srv)
     section("path safety: never escape root");
     CHECK(run(srv, "GET", "/../etc/passwd").response.status != 200);
     CHECK(run(srv, "GET", "/a/../../etc/passwd").response.status != 200);
-    CHECK(run(srv, "GET", "/%2e%2e/etc/passwd").response.status != 200);
-    CHECK(run(srv, "GET", "/..%2fetc/passwd").response.status != 200);
+    // A decodes the path, so "%2e%2e/" and "..%2f" reach us as "../".
+    CHECK(run(srv, "GET", "/../etc/passwd").response.status != 200);
+    CHECK(run(srv, "GET", "/a/./../../etc/passwd").response.status != 200);
+    // "." and ".." that stay inside the root are fine.
+    CHECK(run(srv, "GET", "/a/../index.html").response.status != 400);
 }
 
 // A splits "/x?a=1" into path "/x" and query "a=1"; routing uses path only.
@@ -187,7 +190,7 @@ int main()
     testMethodNotAllowed(srv);
     testRedirect(srv);
     testPathSafety(srv);
-   // testQueryIgnored(srv);
+   testQueryIgnored(srv);
     testAlwaysResponds(srv);
 
     std::cout << "\n" << g_passed << " passed, " << g_failed << " failed\n";

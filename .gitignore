@@ -3,3 +3,4 @@ webserv
 compile_flags.txt
 webserv_test
 *.o
+docs/not_kerem.txt

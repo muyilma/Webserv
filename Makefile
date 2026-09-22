@@ -2,7 +2,7 @@ NAME=webserv
 
 CXX = c++
 CXXFLAGS = -std=c++98 -Wall -Wextra -Werror -Iincludes
-B_SRC = src/RequestHandler.cpp
+B_SRC = src/RequestHandler.cpp src/ResponseHandler.cpp
 SRC = main.cpp $(B_SRC)
 OBJS = $(SRC:.cpp=.o)
 
