@@ -20,7 +20,6 @@ $(NAME): $(OBJS)
 	c++  -o $(NAME) $(CXXFLAGS) $(OBJS)
 
 run: $(NAME)
-	make clean
 	clear
 	./$(NAME)
 
