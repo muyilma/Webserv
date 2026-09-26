@@ -3,12 +3,13 @@
 #include "HttpResponse.hpp"
 #include "ResponseHandler.hpp"
 #include <cstddef>
+#include <sstream>
 #include <cstddef>
 #include <vector>
 #include <cstdio>
 #include <dirent.h>
 #include <fstream>
-#include <iterator>
+#include <iostream>
 #include <sys/stat.h>
 #include <fcntl.h>
 #include <unistd.h>
@@ -116,27 +117,43 @@ size_t RequestHandler::bodyLimit(const HttpRequest &req)
 	return loc->client_max_body_size;
 }
 
-#include <iostream>
+static HttpResponse defaultErrorPage(int status)
+{
+	std::ostringstream line;
+	line << status;
+
+	HttpResponse x;
+	x.status = status;
+	x.headers["Content-Type"] = "text/html; charset=UTF-8";
+	x.body =
+		"<html>\n<head><title>" + line.str() + "</title></head>\n"
+		"<body>\n<center><h1>" + line.str() + "</h1></center>\n"
+		"<hr><center>webserv</center>\n</body>\n</html>\n";
+	return x;
+}
+
 
 HttpResponse RequestHandler::error(int status, const ServerConfig *server)
 {
 	HttpResponse x;
-	//TODO learn more about iterators
+
 	std::map<int, std::string>::const_iterator it = server->error_pages.find(status);
 	if (it == server->error_pages.end())
-	{
-		//DEFAULT HTML if there is not a assigned
-		//TODO
-	}
+		return defaultErrorPage(status);
+
 	std::string path = server->root + it->second;
-	std::ifstream file(path.c_str(), std::ios::binary);
-	// if(!(file.is_open()))
-	// 	x.body.append(server->error_pages.find(404);
-	std::istreambuf_iterator<char> first(file);
-	std::istreambuf_iterator<char> last;
+	std::ifstream file(path.c_str());
+
+	if (!file.is_open())
+		return defaultErrorPage(status);
+
+	char c;
+	while (file.get(c)) {
+		 x.body += c;
+	}
 
 	x.status = status;
-	x.body.assign(first, last);
+	x.headers["Content-Type"] = "text/html; charset=UTF-8";
 	return x;
 }
 
@@ -202,7 +219,6 @@ Step RequestHandler::handle(const HttpRequest &req)
 		std::string diskPath = resolveDiskPath(*best, path); // its final version of path root + req
 		struct Step x = Step();
 		x.kind = Step::RESPOND;
-		//TODO B2: serve diskPath (200 / 403 / 404); for now show what routing produced
 		x.response = ResponseHandler::handle(diskPath,req, *best, *server);
 		return x;
 	}

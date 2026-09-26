@@ -1,7 +1,7 @@
 NAME=webserv
 
 CXX = c++
-CXXFLAGS = -std=c++98 -Wall -Werror -Iincludes
+CXXFLAGS = -g -std=c++98 -Wextra -Wall -Werror -Iincludes
 B_SRC = src/RequestHandler.cpp src/ResponseHandler.cpp src/Mime.cpp src/HttpResponse.cpp
 SRC = main.cpp $(B_SRC)
 OBJS = $(SRC:.cpp=.o)
@@ -17,7 +17,7 @@ DEMO_OBJS = $(DEMO_SRC:.cpp=.o)
 all: $(NAME)
 
 $(NAME): $(OBJS)
-	c++  -o $(NAME) $(CXXFLAGS) $(OBJS) 
+	c++  -o $(NAME) $(CXXFLAGS) $(OBJS)
 
 run: $(NAME)
 	make clean
@@ -37,11 +37,11 @@ $(DEMO_NAME): $(DEMO_OBJS)
 	$(CXX) -o $(DEMO_NAME) $(CXXFLAGS) $(DEMO_OBJS)
 
 leak:
-	valgrind ./$(NAME) 
+	valgrind ./$(NAME)
 
 clean:
 	rm -rf $(OBJS) $(TEST_OBJS) $(DEMO_OBJS)
-	
+
 fclean: clean
 	rm -rf $(NAME) $(TEST_NAME) $(DEMO_NAME)
 

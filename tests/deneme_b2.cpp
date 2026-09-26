@@ -64,11 +64,11 @@ int main()
 	req.headers["host"] = "localhost";
 	req.remote_addr = "127.0.0.1";
 	req.server_port = 8080;
-
-	// req.method = "GET";
-	// req.path = "/index.html";
-	// run(srv, req);
-	// 
+// 
+// 	req.method = "GET";
+// 	req.path = "/index.html";
+// 	run(srv, req);
+	
 	// 
 	// req.method = "GET";
 	// req.path = "/asd";
@@ -77,19 +77,28 @@ int main()
 	// --- hata sayfalari ---
 
 	// 404: config'de kayit var -> html/errors/404.html icerigi gelmeli
+	// req.method = "GET";
+	// req.path = "/yok.html";
+	// run(srv, req);
+
+	// 403: index yok, autoindex kapali -> html/errors/403.html icerigi gelmeli
 	req.method = "GET";
-	req.path = "/yok.html";
+	req.path = "/gizli/";
 	run(srv, req);
 
-// 	// 403: index yok, autoindex kapali -> html/errors/403.html icerigi gelmeli
-// 	req.method = "GET";
-// 	req.path = "/gizli/";
-// 	run(srv, req);
+
+	req.method = "GET";
+	req.path = "/gizli";
+	run(srv, req);
 // 
-// 	// 405: config'de kayit YOK -> gomulu HTML gelmeli, Allow header'i da olmali
-// 	req.method = "DELETE";
-// 	req.path = "/index.html";
-// 	run(srv, req);
+	// // 405: config'de kayit YOK -> gomulu HTML gelmeli, Allow header'i da olmali
+	req.method = "GET";
+	req.path = "/index.html/";
+	run(srv, req);
+
+	req.method = "GET";
+	req.path = "/errors/";
+	run(srv, req);
 // 
 // 	// 400: root disina cikma denemesi
 // 	req.method = "GET";

@@ -11,7 +11,6 @@
 #include <dirent.h>
 #include <iostream>
 #include <fstream>
-#include <iterator>
 #include <sys/stat.h>
 #include <fcntl.h>
 #include <unistd.h>
@@ -19,7 +18,13 @@
 
 ResponseHandler::ResponseHandler()
 {
+
+
+
 }
+
+
+
 
 ResponseHandler::ResponseHandler(const ResponseHandler& other)
 {
@@ -71,7 +76,6 @@ HttpResponse ResponseHandler::handle(const std::string diskPath,const HttpReques
 
 HttpResponse ResponseHandler::handle_get(const std::string diskPath,const HttpRequest &req, const LocationConfig& loc,const ServerConfig& srv)
 {
-	(void)(req);
 	struct stat info;
 	if (::stat(diskPath.c_str(), &info) == -1) //stat() was not successful. The errno global variable is set to indicate the error.
 	{
@@ -88,10 +92,18 @@ HttpResponse ResponseHandler::handle_get(const std::string diskPath,const HttpRe
 	if(S_ISDIR(info.st_mode) != 0)
 	{
 		std::string indexPath = diskPath;
-		if (indexPath.empty() || indexPath[indexPath.size() - 1] != '/')
-			indexPath += "/";
+		if (req.path[req.path.size() - 1] != '/')
+		{
+			std::string red_path;
+			if(!req.query.empty())
+				red_path = req.path + '/' + '?' +req.query;
+			else
+				red_path = req.path + '/';
+			return ResponseHandler::redirect_handler(301, red_path);
+		}
+		else if(indexPath[indexPath.size() - 1] != '/')
+			indexPath += '/';
 		indexPath += loc.index;
-
 		if (::stat(indexPath.c_str(), &info) == 0)
 			return serveFile(indexPath,srv);
 		else if(loc.autoindex)
@@ -99,23 +111,28 @@ HttpResponse ResponseHandler::handle_get(const std::string diskPath,const HttpRe
 		else
 			return RequestHandler::error(403,&srv);
 	}
+	else {
+		if (req.path[req.path.size() - 1] == '/')
+			return RequestHandler::error(404, &srv);
+	}
 	return serveFile(diskPath,srv); //Its normal file on the directory
 }
 
 
 HttpResponse ResponseHandler::serveFile(const std::string diskPath,const ServerConfig& srv)
 {
-	std::ifstream file(diskPath.c_str(), std::ios::binary);
+	HttpResponse x;
+	std::ifstream file(diskPath.c_str());
 	if (!file.is_open())
 		return RequestHandler::error(403,&srv);
 
-	//TODO learn more about iterators
-	std::istreambuf_iterator<char> first(file);
-	std::istreambuf_iterator<char> last;
+	char c;
+	while(file.get(c))
+	{
+		x.body += c;
+	}
 
-	HttpResponse x;
 	x.status = 200;
-	x.body.assign(first, last);
 	x.headers["Content-Type"] = mimeType(diskPath);
 	return x;
 }
@@ -144,9 +161,11 @@ HttpResponse ResponseHandler::listDirectory(const std::string diskPath,const Ser
 	closedir(dir);
 
 	std::sort(names.begin(), names.end());
+	
+	std::string f_path = diskPath.substr(srv.root.size(),diskPath.size()) + '/';
 
-	std::string body = "<html>\n<head><title>Index of " + diskPath +
-		"</title></head>\n<body>\n<h1>Index of " + diskPath + "</h1>\n<hr>\n<pre>\n";
+	std::string body = "<html>\n<head><title>Index of " + f_path +
+		"</title></head>\n<body>\n<h1>Index of " + f_path + "</h1>\n<hr>\n<pre>\n";
 	for (size_t i = 0; i < names.size(); i++)
 		body += "<a href=\"" + names[i] + "\">" + names[i] + "</a>\n";
 	body += "</pre>\n<hr>\n</body>\n</html>\n";
