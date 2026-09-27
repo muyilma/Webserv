@@ -6,10 +6,13 @@
 #include <algorithm>
 #include <cerrno>
 #include <cstddef>
+#include <netinet/in.h>
+#include <ostream>
 #include <vector>
 #include <cstdio>
 #include <dirent.h>
 #include <iostream>
+#include <cstdio>
 #include <fstream>
 #include <sys/stat.h>
 #include <fcntl.h>
@@ -35,7 +38,7 @@ ResponseHandler& ResponseHandler::operator=(const ResponseHandler& other)
 {
     if (this != &other)
     {
-        
+
     }
 
     return *this;
@@ -58,12 +61,10 @@ HttpResponse ResponseHandler::handle(const std::string diskPath,const HttpReques
 {
 	if(req.method == "GET")
 		return handle_get(diskPath,req,loc,srv);
-// 	else if(req.method == "POST")
-// 		return handle_post(diskPath, req, loc,srv);
-// 	else if(req.method == "DELETE")
-// 	{
-// 
-// 	}
+	else if(req.method == "POST")
+		return handle_post(diskPath, req, loc,srv);
+	else if(req.method == "DELETE")
+		return handle_delete(diskPath, req,loc,srv);
 
 	//TODO B2/B3: fill the branches above; until then keep the build green
 	(void)loc;
@@ -83,7 +84,7 @@ HttpResponse ResponseHandler::handle_get(const std::string diskPath,const HttpRe
 			return RequestHandler::error(404,&srv);
 		else if(errno == EACCES) // Permission denied.
 			return RequestHandler::error(403,&srv);
-		else 
+		else
 			return RequestHandler::error(500,&srv); //  Internal Server Error:
 
 		//TODO maybe more if and elses this part for more status codes
@@ -161,7 +162,7 @@ HttpResponse ResponseHandler::listDirectory(const std::string diskPath,const Ser
 	closedir(dir);
 
 	std::sort(names.begin(), names.end());
-	
+
 	std::string f_path = diskPath.substr(srv.root.size(),diskPath.size()) + '/';
 
 	std::string body = "<html>\n<head><title>Index of " + f_path +
@@ -177,9 +178,35 @@ HttpResponse ResponseHandler::listDirectory(const std::string diskPath,const Ser
 	return x;
 }
 
-// HttpResponse ResponseHandler::handle_post(const std::string diskPath,const HttpRequest &req, const LocationConfig& loc,const ServerConfig& srv)
-// {
-// 	
-// }
+HttpResponse ResponseHandler::handle_post(const std::string diskPath,const HttpRequest &req, const LocationConfig& loc,const ServerConfig& srv)
+{
+	(void)diskPath;
+	HttpResponse x;
+	if(loc.upload_store.empty())
+		return RequestHandler::error(405, &srv); //ngnix returned 405 so i did it too
+	std::string path = loc.upload_store + '/' + req.path.substr(loc.path.size() + 1,req.path.size());
+	std::ofstream outfile (path.c_str());
+	if(!outfile)
+		return RequestHandler::error(404, &srv);
+	// 
+	// std::cout << path << std::endl;
+	// std::cout << loc.upload_store << std::endl;
+	//std::cout << req.path << std::endl;
+	outfile << req.body;
+	outfile.close();
+	x.status = 201;
+	x.headers["Location"] = req.path;
 
+	return x;
+}
 
+HttpResponse ResponseHandler::handle_delete(const std::string diskPath, const HttpRequest &req, const LocationConfig &loc, const ServerConfig &srv)
+{
+	HttpResponse x;
+	(void)diskPath;
+	(void)req;
+	(void)loc;
+	(void)srv;
+
+	return x;	
+}
