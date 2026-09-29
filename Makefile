@@ -7,7 +7,8 @@ CXXFLAGS = -g -std=c++98 -Wextra -Wall -Werror -Iincludes
 #       her header icin bos kural ekler.
 DEPFLAGS = -MMD -MP
 B_SRC = src/RequestHandler.cpp src/ResponseHandler.cpp src/Mime.cpp src/HttpResponse.cpp
-SRC = main.cpp $(B_SRC)
+A_SRC = parser/LocationParser.cpp parser/ServerParser.cpp src/ServerManager.cpp src/Client.cpp src/HttpParser.cpp
+SRC = main.cpp $(B_SRC) $(A_SRC)
 OBJS = $(SRC:.cpp=.o)
 
 # make router -> B1 otomatik testleri (gecti/kaldi sayisi basar)
