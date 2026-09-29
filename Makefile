@@ -2,6 +2,10 @@ NAME=webserv
 
 CXX = c++
 CXXFLAGS = -g -std=c++98 -Wextra -Wall -Werror -Iincludes
+# -MMD: her .o icin yanina .d dosyasi yazar, icinde o dosyanin dahil ettigi
+#       header'lar listelidir. -MP: silinen bir header make'i kilitlemesin diye
+#       her header icin bos kural ekler.
+DEPFLAGS = -MMD -MP
 B_SRC = src/RequestHandler.cpp src/ResponseHandler.cpp src/Mime.cpp src/HttpResponse.cpp
 SRC = main.cpp $(B_SRC)
 OBJS = $(SRC:.cpp=.o)
@@ -21,7 +25,14 @@ B3_NAME = webserv_b3
 B3_SRC = tests/deneme_b3.cpp $(B_SRC)
 B3_OBJS = $(B3_SRC:.cpp=.o)
 
+# Butun .o dosyalarinin bagimlilik listeleri
+DEPS = $(OBJS:.o=.d) $(ROUTER_OBJS:.o=.d) $(B2_OBJS:.o=.d) $(B3_OBJS:.o=.d)
+
 all: $(NAME)
+
+# Kendi derleme kuralimiz: built-in kural .d uretmiyor.
+%.o: %.cpp
+	$(CXX) $(CXXFLAGS) $(DEPFLAGS) -c $< -o $@
 
 $(NAME): $(OBJS)
 	$(CXX) -o $(NAME) $(CXXFLAGS) $(OBJS)
@@ -52,11 +63,15 @@ leak:
 	valgrind ./$(NAME)
 
 clean:
-	rm -rf $(OBJS) $(ROUTER_OBJS) $(B2_OBJS) $(B3_OBJS)
+	rm -rf $(OBJS) $(ROUTER_OBJS) $(B2_OBJS) $(B3_OBJS) $(DEPS)
 
 fclean: clean
 	rm -rf $(NAME) $(ROUTER_NAME) $(B2_NAME) $(B3_NAME)
 
 re: fclean all
+
+# Header degisince ilgili .o yeniden derlensin diye bagimlilik listelerini oku.
+# Ilk derlemede .d dosyalari henuz yok, bu yuzden '-' ile hatayi yut.
+-include $(DEPS)
 
 .PHONY: all run leak router b2 b3 clean fclean re

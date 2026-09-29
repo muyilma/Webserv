@@ -6,3 +6,5 @@ docs/not_kerem.txt
 webserv_router
 webserv_b2
 webserv_b3
+src/*.d
+tests/*.d
