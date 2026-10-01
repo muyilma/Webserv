@@ -24,6 +24,7 @@ public:
     static HttpResponse handle_delete(const std::string& diskPath,const LocationConfig& loc,const ServerConfig& srv);
     static HttpResponse serveFile(const std::string& diskPath,const ServerConfig& srv);
     static HttpResponse listDirectory(const std::string& diskPath,const ServerConfig& srv);
+    static HttpResponse handle_cgi();
 
 
 };

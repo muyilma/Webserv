@@ -242,3 +242,9 @@ HttpResponse ResponseHandler::handle_delete(const std::string& diskPath, const L
 
 	return x;
 }
+
+
+HttpResponse ResponseHandler::handle_cgi()
+{
+	
+}

@@ -164,6 +164,8 @@ HttpResponse RequestHandler::error(int status, const ServerConfig *server)
 
 	std::istreambuf_iterator<char> first(file);
 	std::istreambuf_iterator<char> last;
+	//For performance i use iterators while loop is so slow for these interections
+	// 
 	x.body.assign(first, last);
 
 	x.status = status;
@@ -227,6 +229,15 @@ Step RequestHandler::handle(const HttpRequest &req)
 		struct Step x = Step();
 		x.kind = Step::RESPOND;
 		x.response = ResponseHandler::redirect_handler(best->redirect_code,best->redirect_target);
+		return x;
+	}
+	else if(best->cgi_pass["cgi_ext"] == ".py")
+	{
+		struct Step x = Step();
+		x.kind = Step::WAIT;
+		// struct WatchFd y = WatchFd();
+		//TODO creating pipe for watchfds
+		x.response = ResponseHandler::handle_cgi();
 		return x;
 	}
 	else {
