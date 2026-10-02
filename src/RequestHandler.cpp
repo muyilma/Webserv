@@ -2,14 +2,14 @@
 #include "Config.hpp"
 #include "HttpResponse.hpp"
 #include "ResponseHandler.hpp"
+#include "Utils.hpp"
 #include <cstddef>
-#include <sstream>
-#include <cstddef>
+#include <map>
 #include <vector>
 #include <cstdio>
 #include <dirent.h>
 #include <fstream>
-#include <iostream>
+#include <sys/epoll.h>
 #include <sys/stat.h>
 #include <fcntl.h>
 #include <unistd.h>
@@ -123,6 +123,39 @@ std::string RequestHandler::resolveUploadPath(const LocationConfig& loc, const s
 	return root + rest;
 }
 
+static std::map<std::string, std::string> buildCgiEnv(const HttpRequest& req,
+	const LocationConfig& loc, const ServerConfig& srv, const std::string& scriptPath)
+{
+	std::map<std::string, std::string> env;
+	env["REQUEST_METHOD"] = req.method;
+	env["SCRIPT_NAME"] = req.path;
+	env["SCRIPT_FILENAME"] = scriptPath;
+	env["PATH_INFO"] = "";
+	env["PATH_TRANSLATED"] = "";
+	env["QUERY_STRING"] = req.query;
+
+	std::map<std::string, std::string>::const_iterator it = req.headers.find("Content-Type");
+	if (it != req.headers.end())
+		env["CONTENT_TYPE"] = it->second;
+	else
+		env["CONTENT_TYPE"] = "";
+
+	env["CONTENT_LENGTH"] = utils::toString(req.body.size());
+	env["SERVER_NAME"] = srv.server_name;
+	env["SERVER_PORT"] = utils::toString(static_cast<size_t>(req.server_port));
+	env["REMOTE_ADDR"] = req.remote_addr;
+
+	it = req.headers.find("User-Agent");
+	if (it != req.headers.end())
+		env["HTTP_USER_AGENT"] = it->second;
+
+	it = req.headers.find("Host");
+	if (it != req.headers.end())
+		env["HTTP_HOST"] = it->second;
+
+	(void)loc;
+	return env;
+}
 
 size_t RequestHandler::bodyLimit(const HttpRequest &req)
 {
@@ -132,35 +165,19 @@ size_t RequestHandler::bodyLimit(const HttpRequest &req)
 	return loc->client_max_body_size;
 }
 
-static HttpResponse defaultErrorPage(int status)
-{
-	std::ostringstream line;
-	line << status;
-
-	HttpResponse x;
-	x.status = status;
-	x.headers["Content-Type"] = "text/html; charset=UTF-8";
-	x.body =
-		"<html>\n<head><title>" + line.str() + "</title></head>\n"
-		"<body>\n<center><h1>" + line.str() + "</h1></center>\n"
-		"<hr><center>webserv</center>\n</body>\n</html>\n";
-	return x;
-}
-
-
 HttpResponse RequestHandler::error(int status, const ServerConfig *server)
 {
 	HttpResponse x;
 
 	std::map<int, std::string>::const_iterator it = server->error_pages.find(status);
 	if (it == server->error_pages.end())
-		return defaultErrorPage(status);
+		return utils::defaultErrorPage(status);
 
 	std::string path = server->root + it->second;
 	std::ifstream file(path.c_str());
 
 	if (!file.is_open())
-		return defaultErrorPage(status);
+		return utils::defaultErrorPage(status);
 
 	std::istreambuf_iterator<char> first(file);
 	std::istreambuf_iterator<char> last;
@@ -231,13 +248,48 @@ Step RequestHandler::handle(const HttpRequest &req)
 		x.response = ResponseHandler::redirect_handler(best->redirect_code,best->redirect_target);
 		return x;
 	}
-	else if(best->cgi_pass["cgi_ext"] == ".py")
+
+	std::string ext = utils::getExtension(path);
+	std::map<std::string, std::string>::const_iterator cgi_it = best->cgi_pass.find(ext);
+	if(cgi_it != best->cgi_pass.end() && !cgi_it->second.empty())
 	{
 		struct Step x = Step();
-		x.kind = Step::WAIT;
-		// struct WatchFd y = WatchFd();
-		//TODO creating pipe for watchfds
-		x.response = ResponseHandler::handle_cgi();
+		std::string scriptPath = resolveDiskPath(*best, path);
+		std::map<std::string, std::string> env_variables = buildCgiEnv(req, *best, *server, scriptPath);
+		int output_pipe[2];
+		int input_pipe[2];
+		if(pipe(output_pipe) == -1 || pipe(input_pipe) == -1)
+		{
+			x.kind = Step::RESPOND;
+			x.response = error(500, server);
+			return x;
+		}	
+		int id = fork();
+		if(id == -1)
+		{
+			x.kind = Step::RESPOND;
+			x.response = error(500, server);
+			return x;
+		}
+		else if(id == 0)
+		{
+			close(output_pipe[0]); //child will not read so close it !!!
+			close(input_pipe[1]); //child will not write anything so close it!!
+		 	ResponseHandler::handle_cgi_child(output_pipe[1], input_pipe[0], env_variables, cgi_it->second);
+		}
+		else //parent processs
+		{
+			close(output_pipe[1]); //parent will not write anything so close it!!
+			close(input_pipe[0]); //parent will not read anything so close it!!
+			write(input_pipe[1], req.body.c_str(), req.body.size()); // parent will write the body to input pipe
+			close(input_pipe[1]);
+			struct WatchFd y = WatchFd();
+			fcntl(output_pipe[0],F_SETFL, O_NONBLOCK); //nonblocking
+			y.fd = output_pipe[0];
+			y.events = EPOLLIN;
+			x.watch.push_back(y); 
+			x.kind = Step::WAIT;
+		}
 		return x;
 	}
 	else {
@@ -252,4 +304,10 @@ Step RequestHandler::handle(const HttpRequest &req)
 		x.response = ResponseHandler::handle(diskPath, path, req, *best, *server);
 		return x;
 	}
+}
+
+
+Step RequestHandler::onReady(int fd, short revents)
+{
+	
 }

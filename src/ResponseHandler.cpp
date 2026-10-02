@@ -4,13 +4,16 @@
 #include "HttpResponse.hpp"
 #include "RequestHandler.hpp"
 #include "Mime.hpp"
+#include "Utils.hpp"
 #include <algorithm>
 #include <cctype>
 #include <cerrno>
 #include <cstddef>
+#include <unistd.h>
 #include <vector>
 #include <dirent.h>
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <iterator>
 #include <sys/stat.h>
@@ -182,9 +185,7 @@ HttpResponse ResponseHandler::handle_post(const std::string& diskPath,const std:
 	std::map<std::string, std::string>::const_iterator it = req.headers.find("content-type");
 	std::string type;
 	if(it != req.headers.end())
-		type = it->second;
-	for(size_t i = 0; i < type.size(); ++i)
-		type[i] = static_cast<char>(std::tolower(static_cast<unsigned char>(type[i])));
+		type = utils::toLower(it->second);
 	if(type.find("multipart/") != std::string::npos)
 		return RequestHandler::error(415, &srv);
 
@@ -244,7 +245,33 @@ HttpResponse ResponseHandler::handle_delete(const std::string& diskPath, const L
 }
 
 
-HttpResponse ResponseHandler::handle_cgi()
+void ResponseHandler::handle_cgi_child(const int output_fd,const int input_fd,std::map<std::string, std::string>& env_variables,const std::string& interpreter)
 {
-	
+	// Script needs to read request body from STDIN, so body comes from parent through input pipe
+	dup2(input_fd, STDIN_FILENO);
+	close(input_fd); // there is no need for the twin, stdin now points to the pipe
+
+	// Scripts will use STDOUT, so redirect stdout to output pipe to give response back to parent
+	dup2(output_fd, STDOUT_FILENO);
+	close(output_fd); // stdout now points to the pipe
+
+	std::vector<char*> envp = utils::mapToEnv(env_variables);
+	std::string scriptPath;
+	std::map<std::string, std::string>::const_iterator it = env_variables.find("SCRIPT_FILENAME");
+	if (it != env_variables.end())
+		scriptPath = it->second;
+
+	char* argv[3];
+	argv[0] = const_cast<char*>(interpreter.c_str());
+	argv[1] = const_cast<char*>(scriptPath.c_str());
+	argv[2] = NULL;
+
+	execve(interpreter.c_str(), argv, &envp[0]);
+
+	// if execve fails these lines of code will work
+
+	for (size_t i = 0; i < envp.size(); ++i) //freeing the envp just in case
+		std::free(envp[i]);
+
+	_exit(1); //kills child automatically
 }
