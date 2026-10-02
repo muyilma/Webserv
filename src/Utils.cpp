@@ -74,6 +74,19 @@ std::string toLower(const std::string& s)
     return out;
 }
 
+std::string getHeader(const std::map<std::string, std::string>& headers, const std::string& key)
+{
+    std::string lowerKey = toLower(key);
+    std::map<std::string, std::string>::const_iterator it = headers.begin();
+    while (it != headers.end())
+    {
+        if (toLower(it->first) == lowerKey)
+            return it->second;
+        ++it;
+    }
+    return "";
+}
+
 HttpResponse defaultErrorPage(int status)
 {
     HttpResponse x;

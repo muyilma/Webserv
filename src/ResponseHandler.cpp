@@ -17,7 +17,6 @@
 #include <fstream>
 #include <iterator>
 #include <sys/stat.h>
-#include <dirent.h>
 
 ResponseHandler::ResponseHandler()
 {
@@ -28,21 +27,6 @@ ResponseHandler::ResponseHandler()
 
 
 
-
-ResponseHandler::ResponseHandler(const ResponseHandler& other)
-{
-    *this = other;
-}
-
-ResponseHandler& ResponseHandler::operator=(const ResponseHandler& other)
-{
-    if (this != &other)
-    {
-
-    }
-
-    return *this;
-}
 
 ResponseHandler::~ResponseHandler()
 {
@@ -182,10 +166,7 @@ HttpResponse ResponseHandler::handle_post(const std::string& diskPath,const std:
 	if(loc.upload_store.empty())
 		return RequestHandler::error(405, &srv); //ngnix returned 405 so i did it too
 
-	std::map<std::string, std::string>::const_iterator it = req.headers.find("content-type");
-	std::string type;
-	if(it != req.headers.end())
-		type = utils::toLower(it->second);
+	std::string type = utils::toLower(utils::getHeader(req.headers, "Content-Type"));
 	if(type.find("multipart/") != std::string::npos)
 		return RequestHandler::error(415, &srv);
 
@@ -261,9 +242,19 @@ void ResponseHandler::handle_cgi_child(const int output_fd,const int input_fd,st
 	if (it != env_variables.end())
 		scriptPath = it->second;
 
+	// CGI should run in the script's own directory for relative path access.
+	// After chdir, execve argument must be the script basename only.
+	std::string scriptName = scriptPath;
+	size_t slash = scriptPath.rfind('/');
+	if (slash != std::string::npos)
+	{
+		chdir(scriptPath.substr(0, slash).c_str());
+		scriptName = scriptPath.substr(slash + 1);
+	}
+
 	char* argv[3];
 	argv[0] = const_cast<char*>(interpreter.c_str());
-	argv[1] = const_cast<char*>(scriptPath.c_str());
+	argv[1] = const_cast<char*>(scriptName.c_str());
 	argv[2] = NULL;
 
 	execve(interpreter.c_str(), argv, &envp[0]);
@@ -271,7 +262,7 @@ void ResponseHandler::handle_cgi_child(const int output_fd,const int input_fd,st
 	// if execve fails these lines of code will work
 
 	for (size_t i = 0; i < envp.size(); ++i) //freeing the envp just in case
-		std::free(envp[i]);
+		free(envp[i]);
 
 	_exit(1); //kills child automatically
 }

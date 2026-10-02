@@ -12,11 +12,10 @@ class ResponseHandler
 {
 private:
 	ResponseHandler(); //there will be no instance for this class
-
+	ResponseHandler(const ResponseHandler& other);
+	ResponseHandler& operator=(const ResponseHandler& other);
 
 public:
-    ResponseHandler(const ResponseHandler& other);
-    ResponseHandler& operator=(const ResponseHandler& other);
     ~ResponseHandler();
 
     static HttpResponse redirect_handler(int status_code ,const std::string& target); //TODO

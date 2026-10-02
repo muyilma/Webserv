@@ -3,21 +3,21 @@
 #include "HttpResponse.hpp"
 #include "ResponseHandler.hpp"
 #include "Utils.hpp"
+#include <csignal>
 #include <cstddef>
-#include <map>
-#include <vector>
-#include <cstdio>
-#include <dirent.h>
-#include <fstream>
-#include <sys/epoll.h>
-#include <sys/stat.h>
+#include <cstdlib>
 #include <fcntl.h>
+#include <fstream>
+#include <iostream>
+#include <map>
+#include <poll.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
 #include <unistd.h>
-#include <dirent.h>
-#include <cstdio>
+#include <vector>
 
 
-RequestHandler::RequestHandler(const ServerConfig& server) : server(&server)
+RequestHandler::RequestHandler(const ServerConfig& server) : server(&server), cgiActive(false), cgiPid(-1), cgiPipeFd(-1)
 {
 }
 
@@ -38,6 +38,16 @@ RequestHandler& RequestHandler::operator=(const RequestHandler& other)
 
 RequestHandler::~RequestHandler()
 {
+	if (cgiActive)
+	{
+		if (cgiPipeFd != -1)
+			close(cgiPipeFd);
+		if (cgiPid != -1)
+		{
+			kill(cgiPid, SIGTERM);
+			waitpid(cgiPid, NULL, 0);
+		}
+	}
 }
 
 
@@ -134,27 +144,93 @@ static std::map<std::string, std::string> buildCgiEnv(const HttpRequest& req,
 	env["PATH_TRANSLATED"] = "";
 	env["QUERY_STRING"] = req.query;
 
-	std::map<std::string, std::string>::const_iterator it = req.headers.find("Content-Type");
-	if (it != req.headers.end())
-		env["CONTENT_TYPE"] = it->second;
-	else
-		env["CONTENT_TYPE"] = "";
-
+	env["CONTENT_TYPE"] = utils::getHeader(req.headers, "Content-Type");
 	env["CONTENT_LENGTH"] = utils::toString(req.body.size());
 	env["SERVER_NAME"] = srv.server_name;
 	env["SERVER_PORT"] = utils::toString(static_cast<size_t>(req.server_port));
 	env["REMOTE_ADDR"] = req.remote_addr;
 
-	it = req.headers.find("User-Agent");
-	if (it != req.headers.end())
-		env["HTTP_USER_AGENT"] = it->second;
+	std::string userAgent = utils::getHeader(req.headers, "User-Agent");
+	if (!userAgent.empty())
+		env["HTTP_USER_AGENT"] = userAgent;
 
-	it = req.headers.find("Host");
-	if (it != req.headers.end())
-		env["HTTP_HOST"] = it->second;
+	std::string host = utils::getHeader(req.headers, "Host");
+	if (!host.empty())
+		env["HTTP_HOST"] = host;
 
 	(void)loc;
 	return env;
+}
+
+static HttpResponse parseCgiOutput(const std::string& raw)
+{
+	HttpResponse response;
+	response.status = 200;
+
+	size_t blank = raw.find("\r\n\r\n");
+	size_t headerEndLen = 4;
+	if (blank == std::string::npos)
+	{
+		blank = raw.find("\n\n");
+		headerEndLen = 2;
+	}
+
+	std::string headersPart;
+	std::string bodyPart;
+	if (blank == std::string::npos)
+	{
+		bodyPart = raw;
+	}
+	else
+	{
+		headersPart = raw.substr(0, blank);
+		bodyPart = raw.substr(blank + headerEndLen);
+	}
+
+	std::string remaining = headersPart;
+	while (!remaining.empty())
+	{
+		size_t lineEnd = remaining.find("\r\n");
+		size_t skip = 2;
+		if (lineEnd == std::string::npos)
+		{
+			lineEnd = remaining.find('\n');
+			skip = 1;
+		}
+
+		std::string line;
+		if (lineEnd == std::string::npos)
+		{
+			line = remaining;
+			remaining.clear();
+		}
+		else
+		{
+			line = remaining.substr(0, lineEnd);
+			remaining = remaining.substr(lineEnd + skip);
+		}
+
+		size_t colon = line.find(':');
+		if (colon != std::string::npos)
+		{
+			std::string key = line.substr(0, colon);
+			std::string value = line.substr(colon + 1);
+			size_t first = value.find_first_not_of(" \t");
+			if (first != std::string::npos)
+				value = value.substr(first);
+
+			if (key == "Status")
+				response.status = std::atoi(value.c_str());
+			else
+				response.headers[key] = value;
+		}
+	}
+
+	if (response.headers.find("Content-Type") == response.headers.end())
+		response.headers["Content-Type"] = "text/html; charset=UTF-8";
+
+	response.body = bodyPart;
+	return response;
 }
 
 size_t RequestHandler::bodyLimit(const HttpRequest &req)
@@ -255,6 +331,14 @@ Step RequestHandler::handle(const HttpRequest &req)
 	{
 		struct Step x = Step();
 		std::string scriptPath = resolveDiskPath(*best, path);
+
+		if (access(scriptPath.c_str(), F_OK) != 0)
+		{
+			x.kind = Step::RESPOND;
+			x.response = error(404, server);
+			return x;
+		}
+
 		std::map<std::string, std::string> env_variables = buildCgiEnv(req, *best, *server, scriptPath);
 		int output_pipe[2];
 		int input_pipe[2];
@@ -283,10 +367,16 @@ Step RequestHandler::handle(const HttpRequest &req)
 			close(input_pipe[0]); //parent will not read anything so close it!!
 			write(input_pipe[1], req.body.c_str(), req.body.size()); // parent will write the body to input pipe
 			close(input_pipe[1]);
+
+			cgiActive = true;
+			cgiPid = id;
+			cgiPipeFd = output_pipe[0];
+			cgiBuffer.clear();
+
 			struct WatchFd y = WatchFd();
 			fcntl(output_pipe[0],F_SETFL, O_NONBLOCK); //nonblocking
 			y.fd = output_pipe[0];
-			y.events = EPOLLIN;
+			y.events = POLLIN;
 			x.watch.push_back(y); 
 			x.kind = Step::WAIT;
 		}
@@ -309,5 +399,61 @@ Step RequestHandler::handle(const HttpRequest &req)
 
 Step RequestHandler::onReady(int fd, short revents)
 {
-	
+	struct Step x;
+	x.kind = Step::WAIT;
+
+	if (!cgiActive || fd != cgiPipeFd)
+	{
+		x.kind = Step::RESPOND;
+		x.response = error(500, server);
+		return x;
+	}
+
+	if (revents & POLLIN)
+	{
+		char buf[4096];
+		ssize_t n = read(fd, buf, sizeof(buf));
+		if (n > 0)
+		{
+			cgiBuffer.append(buf, static_cast<size_t>(n));
+		}
+		else if (n == 0)
+		{
+			// Output pipe closed: CGI finished
+			close(fd);
+			cgiActive = false;
+			cgiPipeFd = -1;
+			if (cgiPid != -1)
+			{
+				waitpid(cgiPid, NULL, 0); // child process now dead, not a zombie
+				cgiPid = -1;
+			}
+			x.kind = Step::RESPOND;
+			if (cgiBuffer.empty())
+				x.response = error(502, server); // CGI produced no output (likely execve failed)
+			else
+				x.response = parseCgiOutput(cgiBuffer);
+		}
+		else
+		{
+			// read returned -1; without errno we cannot distinguish EAGAIN from a
+			// real error. We return WAIT and let the event loop tell us again.
+			return x;
+		}
+	}
+	else if (revents & (POLLERR | POLLHUP)) // fd error or pipe hang up (closed)
+	{
+		close(fd);
+		cgiActive = false;
+		cgiPipeFd = -1;
+		if (cgiPid != -1)
+		{
+			waitpid(cgiPid, NULL, 0);
+			cgiPid = -1;
+		}
+		x.kind = Step::RESPOND;
+		x.response = error(502, server);
+	}
+
+	return x;
 }
