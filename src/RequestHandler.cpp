@@ -316,18 +316,16 @@ void RequestHandler::closeCgiStdin(Step& x)
 Step RequestHandler::handle(HttpRequest &req)
 {
 
+	Step x;
+	x.kind = Step::RESPOND;
 	if(req.version != "HTTP/1.0" && req.version != "HTTP/1.1")
 	{
-		Step x;
-		x.kind = Step::RESPOND;
 		x.response = error(505,server);
 		return x;
 	}	
 
 	if(req.version == "HTTP/1.1" && utils::getHeader(req.headers,"host").size() == 0)
 	{
-		Step x;
-		x.kind = Step::RESPOND;
 		x.response = error(400,server);
 		return x;
 	}
@@ -336,8 +334,6 @@ Step RequestHandler::handle(HttpRequest &req)
 	size_t limit = bodyLimit(req);
 	if(limit != 0 && req.body.size() > limit)
 	{
-		Step x;
-		x.kind = Step::RESPOND;
 		x.response = error(413, server);
 		return x;
 	}
@@ -345,8 +341,6 @@ Step RequestHandler::handle(HttpRequest &req)
 	std::string path;
 	if (!normalizePath(req.path, path))
 	{
-		Step x;
-		x.kind = Step::RESPOND;
 		x.response = error(400,server);
 		return x;
 	}
@@ -356,8 +350,6 @@ Step RequestHandler::handle(HttpRequest &req)
 	if(best == NULL)
 	{
 		//TODO conf has no location so maybe use Default Settings?
-		struct Step x = Step();
-		x.kind = Step::RESPOND;
 		x.response = error(404,server);
 		return x;
 	}
@@ -386,8 +378,6 @@ Step RequestHandler::handle(HttpRequest &req)
 	        allow += best->allowed_methods[i];
 	    }
 
-	    Step x;
-	    x.kind = Step::RESPOND;
 	    x.response = error(405,server);
 	    x.response.headers["Allow"] = allow;
 	    return x;
@@ -395,8 +385,6 @@ Step RequestHandler::handle(HttpRequest &req)
 
 	if(best->redirect_code != 0)
 	{
-		struct Step x = Step();
-		x.kind = Step::RESPOND;
 		x.response = ResponseHandler::redirect_handler(best->redirect_code,best->redirect_target);
 		return x;
 	}
@@ -490,8 +478,6 @@ Step RequestHandler::handle(HttpRequest &req)
 			diskPath = resolveUploadPath(*best, path);
 		else
 			diskPath = resolveDiskPath(*best, path); // its final version of path root + req
-		struct Step x = Step();
-		x.kind = Step::RESPOND;
 		x.response = ResponseHandler::handle(diskPath, path, req, *best, *server);
 		return x;
 	}
