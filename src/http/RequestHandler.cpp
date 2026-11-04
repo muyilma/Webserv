@@ -166,7 +166,7 @@ static std::map<std::string, std::string> buildCgiEnv(const HttpRequest& req, co
 
 static bool parseCgiOutput(std::string& raw, HttpResponse& response)
 {
-	response.status = 200;
+	response.status = 0; // 0 = script Status yazmadi; asagida 200 ya da 302 olur
 
 	size_t blank = raw.find("\r\n\r\n");
 	size_t headerEndLen = 4;
@@ -202,8 +202,19 @@ static bool parseCgiOutput(std::string& raw, HttpResponse& response)
 			response.status = std::atoi(value.c_str());
 		else if (lower == "content-type")
 			response.headers["Content-Type"] = value;
+		else if (lower == "location")
+			response.headers["Location"] = value;
 		else
 			response.headers[key] = value;
+	}
+
+	// RFC 3875 6.2.3: Status'suz Location bir yonlendirmedir
+	if (response.status == 0)
+	{
+		if (response.headers.count("Location"))
+			response.status = 302;
+		else
+			response.status = 200;
 	}
 
 	if (response.headers.find("Content-Type") == response.headers.end())
