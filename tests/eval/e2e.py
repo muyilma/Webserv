@@ -594,7 +594,12 @@ def test_second_instance(srv):
     except subprocess.TimeoutExpired:
         other = http("GET", "/", port=18085)
         p.send_signal(signal.SIGINT)
-        p.communicate()
+        try:
+            p.communicate(timeout=15 * SLOW)
+        except subprocess.TimeoutExpired:  # beklemeye devam etseydik CI is zaman asimina kadar takilirdi
+            p.kill()
+            p.communicate()
+        report("R-01", p.returncode >= 0, f"ortak portlu ikinci surec SIGINT ile cikis kodu {p.returncode}")
         how = f"calismaya devam etti, 18085 -> {other.status}"
         ok = other.status == 200
     report("P-03", ok and srv.alive(), f"ortak portlu ikinci surec {how}; ilk surec ayakta: {srv.alive()}")
