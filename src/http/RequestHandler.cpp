@@ -4,7 +4,7 @@
 #include "../../includes/http/modules/ResponseHandler.hpp"
 #include "../../includes/core/Utils.hpp"
 #include <csignal>
- #include <algorithm>
+#include <algorithm>
 #include <cstddef>
 #include <cstdlib>
 #include <fcntl.h>
@@ -307,7 +307,7 @@ const LocationConfig* RequestHandler::applyLocationRules(HttpRequest &req, const
 	}
 
 	bool allowed = false;
-	if (best->allowed_methods.empty())
+	if (best->allowed_methods.empty()) //all methods are allowed
 		allowed = true;
 	else if(std::find(best->allowed_methods.begin(), best->allowed_methods.end(), req.method) != best->allowed_methods.end())
 		allowed = true;
@@ -329,7 +329,10 @@ const LocationConfig* RequestHandler::applyLocationRules(HttpRequest &req, const
 
 	if(best->redirect_code != 0)
 	{
-		x.response = ResponseHandler::redirect_handler(best->redirect_code,best->redirect_target);
+		if(best->redirect_code / 100 == 3)
+			x.response = ResponseHandler::redirect_handler(best->redirect_code,best->redirect_target);
+		else
+			x.response = error(best->redirect_code,server);
 		return NULL;
 	}
 	return best;
@@ -349,8 +352,6 @@ Step RequestHandler::executeCgi(HttpRequest &req, const std::string &path, const
 	struct Step x = Step();
 	std::string scriptPath = resolveDiskPath(*best, path);
 
-	// resmi tester: POST'ta .bla, dosya diskte olmasa da CGI'ya gider.
-	// GET'te olmayan script 404 kalir (b4 beklentisi).
 	if (req.method != "POST" && access(scriptPath.c_str(), F_OK) != 0)
 	{
 		x.kind = Step::RESPOND;
@@ -408,11 +409,11 @@ Step RequestHandler::executeCgi(HttpRequest &req, const std::string &path, const
 		cgiInOffset = 0;
 		cgiBuffer.clear();
 
-		struct WatchFd y = WatchFd();
-		y.fd = output_pipe[0];
+		struct WatchFd out = WatchFd();
+		out.fd = output_pipe[0];
 		fcntl(output_pipe[0], F_SETFL, O_NONBLOCK);
-		y.events = POLLIN;
-		x.watch.push_back(y);
+		out.events = POLLIN;
+		x.watch.push_back(out);
 
 		// govde olay dongusunde yazilir; ayni anda CGI ciktisi okunabilsin ki
 		// buyuk govdelerde iki boru birbirini kilitlemesin
