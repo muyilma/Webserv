@@ -164,7 +164,6 @@ static std::map<std::string, std::string> buildCgiEnv(const HttpRequest& req, co
 	return env;
 }
 
-// raw tuketilir: govde kopyalanmadan response.body'ye swap edilir (100 MB cikti = 0 ek kopya)
 static bool parseCgiOutput(std::string& raw, HttpResponse& response)
 {
 	response.status = 200;
@@ -198,8 +197,11 @@ static bool parseCgiOutput(std::string& raw, HttpResponse& response)
 			return false;
 		std::string key = line.substr(0, colon);
 		std::string value = utils::trim(line.substr(colon + 1));
-		if (key == "Status")
+		std::string lower = utils::toLower(key); // header adlari buyuk/kucuk harfe duyarsiz: php "Content-type" yazar
+		if (lower == "status")
 			response.status = std::atoi(value.c_str());
+		else if (lower == "content-type")
+			response.headers["Content-Type"] = value;
 		else
 			response.headers[key] = value;
 	}
