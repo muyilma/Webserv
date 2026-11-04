@@ -59,7 +59,7 @@ static HttpResponse runCgi(const ServerConfig& srv, HttpRequest& req)
 		ready = handler.onReady(fd, POLLIN);
 		if (ready.kind == Step::WAIT)
 			usleep(10000);
-	} while (ready.kind == Step::WAIT && ++tries < 100);
+	} while (ready.kind == Step::WAIT && ++tries < 500); // 5 sn: CI'da php-cgi'in ilk acilisi 1 sn'yi asabiliyor
 
 	if (ready.kind != Step::RESPOND)
 	{
