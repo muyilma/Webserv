@@ -197,6 +197,9 @@ CGI = {
     "syntax.py": 'def (:\n',
     "exit1.py": 'import sys\nsys.exit(1)\n',
     "badheader.py": 'import sys\nsys.stdout.write("bu bir header degil\\n\\ngovde")\n',
+    "earlyclose.py": 'import os,sys,time,signal\nsignal.signal(signal.SIGTERM, signal.SIG_IGN)\n'
+                     'sys.stdout.write("Content-Type: text/plain\\r\\n\\r\\nERKEN"); sys.stdout.flush()\n'
+                     'os.close(1)\ntime.sleep(15)\n',
 }
 FILES = {
     "a/index.html": "<h1>SITE-A</h1>", "a/dosya.txt": "merhaba", "a/hata404.html": "OZEL-404",
@@ -482,6 +485,33 @@ def test_cgi():
         report("CGI-07", r.status in (500, 502), f"{name} -> {r}")
     r = http("GET", "/cgi/yok.py")
     report("CGI-07", r.status == 404, f"olmayan script -> {r}")
+
+
+def test_cgi_early_close(srv):
+    # stdout'u kapatip 15 sn daha calisan CGI: EOF'tan sonraki waitpid sunucuyu bekletmemeli
+    res = {}
+
+    def run():
+        t0 = time.time()
+        res["cgi"] = (http("GET", "/cgi/earlyclose.py", timeout=30), time.time() - t0)
+
+    t = threading.Thread(target=run)
+    t.start()
+    time.sleep(0.5 * SLOW)
+    t0 = time.time()
+    g = http("GET", "/", timeout=30)
+    dt = time.time() - t0
+    t.join()
+    r, cgi_dt = res["cgi"]
+    report("CGI-07", r.status == 200 and r.body == b"ERKEN" and cgi_dt < 2 * SLOW,
+           f"stdout'u erken kapatan CGI -> {r}, {cgi_dt:.2f} sn")
+    report("CGI-07", g.status == 200 and dt < SLOW, f"o CGI calisirken GET / {dt:.2f} sn")
+    kids = srv.children()
+    deadline = time.time() + 3 * SLOW
+    while kids and time.time() < deadline:
+        time.sleep(0.2)
+        kids = srv.children()
+    report("CGI-07", not kids, f"stdout'u erken kapatan CGI'dan artik/zombi surec yok: {kids}")
 
 
 def test_nonblocking(srv):
@@ -839,6 +869,7 @@ def main():
             test_default_error_pages()
             test_keepalive()
             test_cgi()
+            test_cgi_early_close(srv)
             test_nonblocking(srv)
             test_second_instance(srv)
             test_abuse(srv)

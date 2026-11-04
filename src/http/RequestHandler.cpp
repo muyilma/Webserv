@@ -477,9 +477,7 @@ Step RequestHandler::onReady(int fd, short revents)
 		char buf[4096];
 		ssize_t n = read(fd, buf, sizeof(buf));
 		if (n > 0)
-		{
 			cgiBuffer.append(buf, static_cast<size_t>(n));
-		}
 		else if (n == 0)
 		{
 			// Output pipe closed: CGI finished
@@ -489,7 +487,10 @@ Step RequestHandler::onReady(int fd, short revents)
 			cgiPipeFd = -1;
 			if (cgiPid != -1)
 			{
-				waitpid(cgiPid, NULL, 0); // child process now dead, not a zombie
+				pid_t return_pid = waitpid(cgiPid, NULL, WNOHANG); 
+				if(return_pid == 0)
+					kill(cgiPid,SIGKILL); //sdout closed but script not finished so
+				waitpid(cgiPid, NULL, 0);
 				cgiPid = -1;
 			}
 			x.kind = Step::RESPOND;
@@ -521,6 +522,9 @@ Step RequestHandler::onReady(int fd, short revents)
 		cgiPipeFd = -1;
 		if (cgiPid != -1)
 		{
+			pid_t return_pid = waitpid(cgiPid, NULL, WNOHANG); 
+			if(return_pid == 0)
+				kill(cgiPid,SIGKILL); //sdout closed but script not finished so
 			waitpid(cgiPid, NULL, 0);
 			cgiPid = -1;
 		}
