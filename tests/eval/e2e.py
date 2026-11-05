@@ -916,7 +916,7 @@ def test_bonus():
 def test_bonus_cookie():
     example = [f for f in glob.glob("**/*", recursive=True)
                if os.path.isfile(f) and not f.startswith(("tests/", "docs/", ".git/")) and f != "EVAL_RULES.md"
-               and f.endswith((".py", ".php", ".html", ".pl", ".sh", ".cpp"))
+               and f.endswith((".py", ".php", ".html", ".pl", ".sh"))
                and re.search(r"set-cookie|setcookie|http_cookie|session_start", open(f, errors="ignore").read(), re.I)]
     report("B-01", example, f"repoda cookie/session ornegi: {example[:5]}" if example
            else "repoda cookie/session ornegi yok (S: \"provide simple examples\")")
