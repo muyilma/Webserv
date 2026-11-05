@@ -235,7 +235,7 @@ def write_conf(name, body):
 
 def main_conf(off=0):
     d = D
-    cgi = f"cgi_path /usr/bin/python3; cgi_ext .py;"
+    cgi = "cgi .py /usr/bin/python3;"
     return write_conf(f"eval{off}.conf", f"""
 server {{
     listen 127.0.0.1:{P + off};
@@ -882,14 +882,14 @@ BONUS_CGI = {
 
 
 def bonus_conf():
-    pairs = f"cgi_path /usr/bin/python3; cgi_ext .py; cgi_path {PHP_CGI}; cgi_ext .php;"
-    ext_first = f"cgi_ext .py; cgi_ext .php; cgi_path /usr/bin/python3; cgi_path {PHP_CGI};"
+    pairs = f"cgi .py /usr/bin/python3; cgi .php {PHP_CGI};"
+    reverse = f"cgi .php {PHP_CGI}; cgi .py /usr/bin/python3;"
     return write_conf("bonus.conf", f"""
 server {{
     listen 127.0.0.1:{P_BONUS};
     location / {{ root {D}/a; allow_methods GET; index index.html; }}
     location /bcgi {{ root {D}; allow_methods GET POST; {pairs} client_max_body_size 300M; }}
-    location /ters {{ root {D}; allow_methods GET POST; {ext_first} }}
+    location /ters {{ root {D}; allow_methods GET POST; {reverse} }}
     location /goreli {{ root {os.path.relpath(D, ROOT)}; allow_methods GET POST; {pairs} }}
 }}
 """)
@@ -976,7 +976,7 @@ def test_bonus_cgi():
     r = http("GET", "/ters/hello.php", port=P_BONUS)
     p = http("GET", "/ters/hello.py", port=P_BONUS)
     report("B-02", r.body == b"PHP-HELLO" and p.body == b"CGI-HELLO",
-           f"cgi_ext'ler once, cgi_path'ler sonra yazilinca eslesme dogru: .php {r} / .py {p}")
+           f"cgi satirlarinin sirasi ters olunca eslesme dogru: .php {r} / .py {p}")
     r = http("GET", "/goreli/hello.php", port=P_BONUS)
     p = http("GET", "/goreli/hello.py", port=P_BONUS)
     report("B-02", r.body == b"PHP-HELLO" and p.body == b"CGI-HELLO", f"goreli root ile .php {r} / .py {p}")
