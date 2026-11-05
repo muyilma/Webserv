@@ -90,6 +90,8 @@ static int hexValue(char c)
     return -1;
 }
 
+
+//TODO
 std::string decodePath(const std::string& s)
 {
     std::string out;

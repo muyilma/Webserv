@@ -120,7 +120,7 @@ static std::map<std::string, std::string> buildCgiEnv(const HttpRequest& req, co
 	std::map<std::string, std::string> env;
 	env["REQUEST_METHOD"] = req.method;
 	env["SCRIPT_NAME"] = req.path;
-	env["SCRIPT_FILENAME"] = scriptPath;
+	env["SCRIPT_FILENAME"] = scriptPath.substr(scriptPath.rfind('/') + 1);
 	env["PATH_INFO"] = req.path;
 	env["REQUEST_URI"] = req.path;
 	env["PATH_TRANSLATED"] = "";
@@ -452,6 +452,8 @@ Step RequestHandler::executeMethod(HttpRequest &req, const std::string &path, co
 	x.response = ResponseHandler::handle(diskPath, path, req, *best, *server);
 	return x;
 }
+
+//UZERINDEN GEC
 
 
 Step RequestHandler::onReady(int fd, short revents)

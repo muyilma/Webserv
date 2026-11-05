@@ -102,7 +102,7 @@ HttpResponse ResponseHandler::handle_get(const std::string& diskPath,const HttpR
 	if(S_ISDIR(info.st_mode) != 0)
 	{
 		if (!utils::endsWithSlash(req.path))
-		{
+		{	//BAKILACAK
 			std::string red_path;
 			if(!req.query.empty())
 				red_path = req.path + '/' + '?' +req.query;
@@ -156,6 +156,8 @@ HttpResponse ResponseHandler::serveFile(const std::string& diskPath,const Server
 	return x;
 }
 
+
+//BAKILACAK
 HttpResponse ResponseHandler::listDirectory(const std::string& diskPath, const LocationConfig& loc, const ServerConfig& srv) //case for autoindex creating an html for indexing
 {
 	DIR* dir = opendir(diskPath.c_str());
@@ -206,6 +208,9 @@ HttpResponse ResponseHandler::listDirectory(const std::string& diskPath, const L
 	x.body = body;
 	return x;
 }
+
+
+//UPLOAD STORE GEREKLI MI
 
 HttpResponse ResponseHandler::handle_post(const std::string& diskPath,const std::string& path,const HttpRequest &req, const LocationConfig& loc,const ServerConfig& srv)
 {
