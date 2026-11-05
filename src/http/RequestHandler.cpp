@@ -204,6 +204,8 @@ static bool parseCgiOutput(std::string& raw, HttpResponse& response)
 			response.headers["Content-Type"] = value;
 		else if (lower == "location")
 			response.headers["Location"] = value;
+		else if(lower == "set-cookie")
+			response.set_cookies.push_back(value);
 		else
 			response.headers[key] = value;
 	}
