@@ -7,6 +7,7 @@ Repo kokunden, `make` sonrasi calistir:
     python3 tests/eval/e2e.py --siege      # S-01..S-04 (siege gerekli)
     python3 tests/eval/e2e.py --valgrind   # Katman 1 valgrind altinda + S-05 sizinti raporu
     python3 tests/eval/e2e.py --bonus      # B-01 cookie/session, B-02 ikinci CGI turu (php-cgi gerekli)
+    python3 tests/eval/e2e.py --nc         # nc ile elle yazilmis gibi ham istekler (H, R, C-03)
 
 Sadece standart kutuphane. Her satir bir kural ID'si tasir; ayrintisi EVAL_RULES.md'de.
 """
@@ -982,6 +983,130 @@ def test_bonus_cgi():
     report("B-02", r.body == b"PHP-HELLO" and p.body == b"CGI-HELLO", f"goreli root ile .php {r} / .py {p}")
 
 
+# ---------------------------------------------------------------- --nc
+
+def nc(data, wait=1.5, half_close=False, slow=False, ip="127.0.0.1", port=P, cap=300000):
+    """nc ile elle yazilmis gibi ham istek: gelen butun cevaplarin status kodlarini ve baglantinin kapanip kapanmadigini dondurur."""
+    s = socket.create_connection((ip, port), timeout=wait * SLOW)
+    if slow:
+        for i in range(len(data)):
+            s.sendall(data[i:i + 1])
+            time.sleep(0.01)
+    else:
+        s.sendall(data)
+    if half_close:
+        s.shutdown(socket.SHUT_WR)  # echo ... | nc: stdin bitince yazma yonu kapanir
+    out, closed = b"", False
+    try:
+        while len(out) < cap:
+            chunk_data = s.recv(65536)
+            if not chunk_data:
+                closed = True
+                break
+            out += chunk_data
+    except socket.timeout:
+        pass
+    s.close()
+    statuses, rest = [], out
+    while True:  # cevaplari Content-Length'e gore tek tek ayir: govde \n ile bitmeyebilir
+        m = re.match(rb"HTTP/1\.[01] (\d{3})", rest)
+        head, sep, after = rest.partition(b"\r\n\r\n")
+        if not m or not sep:
+            break
+        statuses.append(m.group(1).decode())
+        length = re.search(rb"(?i)\r\ncontent-length:\s*(\d+)", head)
+        rest = after[int(length.group(1)) if length else 0:]
+    return statuses, closed, out
+
+
+def nc_desc(statuses, closed):
+    shown = ", ".join(statuses) if len(statuses) <= 5 else f"{len(statuses)} cevap ({statuses[0]}...)"
+    return f"{shown or 'cevap yok'}, baglanti {'kapandi' if closed else 'acik'}"
+
+
+def test_nc(srv):
+    host, close = b"Host: localhost\r\n", b"Connection: close\r\n"
+    get = b"GET / HTTP/1.1\r\n" + host + close + b"\r\n"
+    cases = [
+        # (kural, aciklama, istek, nc() secenekleri, gecme kosulu(statuses, closed, body))
+        ("H-09", "GET / Connection: close", get, {}, lambda s, c, b: s == ["200"] and c),
+        ("H-09", "GET / keep-alive", b"GET / HTTP/1.1\r\n" + host + b"\r\n", {}, lambda s, c, b: s == ["200"] and not c),
+        ("H-09", "iki istek tek yazimda (pipelining)",
+         b"GET / HTTP/1.1\r\n" + host + b"\r\nGET /dosya.txt HTTP/1.1\r\n" + host + close + b"\r\n", {},
+         lambda s, c, b: s == ["200", "200"]),
+        ("H-09", "istek bayt bayt yavas", get, {"slow": True}, lambda s, c, b: s == ["200"]),
+        ("H-09", "HTTP/1.0, Connection yok: cevaptan sonra kapanmali", b"GET / HTTP/1.0\r\n\r\n", {},
+         lambda s, c, b: s == ["200"] and c),
+        ("H-09", "istekten once bos satir (RFC 9112 2.2: yok sayilmali)", b"\r\n" + get, {},
+         lambda s, c, b: s == ["200"]),
+        ("H-09", "bozuk istek satiri: tek 400", b"BOZUK\r\n\r\n", {}, lambda s, c, b: s == ["400"]),
+        ("H-09", "bozuk istek satiri + Connection: close: tek 400", b"BOZUK\r\n" + close + b"\r\n", {},
+         lambda s, c, b: s == ["400"]),
+        ("H-09", "half-close GET (echo ... | nc)", get, {"half_close": True}, lambda s, c, b: s == ["200"]),
+        ("H-09", "half-close POST", b"POST /yukle/nc_hc.txt HTTP/1.1\r\n" + host + b"Content-Length: 5\r\n" + close
+         + b"\r\nmerha", {"half_close": True}, lambda s, c, b: s == ["201"]),
+        ("R-02", "sadece LF satir sonu (nc -C olmadan)", b"GET / HTTP/1.1\nHost: localhost\nConnection: close\n\n", {},
+         lambda s, c, b: len(s) == 1),
+        ("R-02", "son chunk '0;x=1' (chunk extension)", b"POST /yukle/nc_c2.txt HTTP/1.1\r\n" + host
+         + b"Transfer-Encoding: chunked\r\n" + close + b"\r\n5\r\nmerha\r\n0;x=1\r\n\r\n", {},
+         lambda s, c, b: s == ["201"]),
+        ("H-07", "chunk extension '5;x=1'", b"POST /yukle/nc_c1.txt HTTP/1.1\r\n" + host
+         + b"Transfer-Encoding: chunked\r\n" + close + b"\r\n5;x=1\r\nmerha\r\n0\r\n\r\n", {},
+         lambda s, c, b: s == ["201"]),
+        ("H-03", "HTTP/1.1, Host yok -> 400", b"GET / HTTP/1.1\r\n" + close + b"\r\n", {}, lambda s, c, b: s == ["400"]),
+        ("H-03", "surum 'FOO/1.1' -> 400", b"GET / FOO/1.1\r\n" + host + close + b"\r\n", {},
+         lambda s, c, b: s == ["400"]),
+        ("H-03", "HTTP/1.2 -> 505", b"GET / HTTP/1.2\r\n" + host + close + b"\r\n", {}, lambda s, c, b: s == ["505"]),
+        ("H-03", "fazla bosluk 'GET  /  HTTP/1.1' -> 400", b"GET  /  HTTP/1.1\r\n" + host + close + b"\r\n", {},
+         lambda s, c, b: s == ["400"]),
+        ("H-03", "':' olmayan header satiri -> 400", b"GET / HTTP/1.1\r\n" + host + b"BuBirHeaderDegil\r\n" + close
+         + b"\r\n", {}, lambda s, c, b: s == ["400"]),
+        ("H-03", "10 000 karakterlik URI -> 414", b"GET /" + b"a" * 10000 + b" HTTP/1.1\r\n" + host + close + b"\r\n",
+         {}, lambda s, c, b: s == ["414"]),
+        ("H-03", "Content-Length: abc -> 400", b"POST /yukle/nc_x HTTP/1.1\r\n" + host + b"Content-Length: abc\r\n"
+         + close + b"\r\n", {}, lambda s, c, b: s == ["400"]),
+        ("H-03", "Content-Length: -1 -> 400", b"POST /yukle/nc_x HTTP/1.1\r\n" + host + b"Content-Length: -1\r\n"
+         + close + b"\r\n", {}, lambda s, c, b: s == ["400"]),
+        ("H-03", "iki farkli Content-Length -> 400", b"POST /yukle/nc_x HTTP/1.1\r\n" + host
+         + b"Content-Length: 3\r\nContent-Length: 5\r\n" + close + b"\r\nabc", {}, lambda s, c, b: s == ["400"]),
+        ("H-02", "kucuk harf metot 'get'", b"get / HTTP/1.1\r\n" + host + close + b"\r\n", {},
+         lambda s, c, b: s and s[0] in ("400", "405", "501")),
+        ("H-03", "/../../etc/passwd", b"GET /../../etc/passwd HTTP/1.1\r\n" + host + close + b"\r\n", {},
+         lambda s, c, b: s and s[0] in ("400", "403", "404") and b"root:" not in b),
+        ("H-03", "/%2e%2e/%2e%2e/etc/passwd", b"GET /%2e%2e/%2e%2e/etc/passwd HTTP/1.1\r\n" + host + close + b"\r\n",
+         {}, lambda s, c, b: s and s[0] in ("400", "403", "404") and b"root:" not in b),
+        ("H-03", "/a%00b (NUL)", b"GET /a%00b HTTP/1.1\r\n" + host + close + b"\r\n", {},
+         lambda s, c, b: s and s[0] in ("400", "404")),
+        ("H-03", "absolute-form 'GET http://localhost/'", b"GET http://localhost/ HTTP/1.1\r\n" + host + close
+         + b"\r\n", {}, lambda s, c, b: s and s[0] in ("200", "400")),
+        ("H-03", "DELETE izinsiz route -> 405", b"DELETE /index.html HTTP/1.1\r\n" + host + close + b"\r\n", {},
+         lambda s, c, b: s == ["405"]),
+        ("H-01", "POST /yukle/nc.txt -> 201", b"POST /yukle/nc.txt HTTP/1.1\r\n" + host + b"Content-Length: 5\r\n"
+         + close + b"\r\nmerha", {}, lambda s, c, b: s == ["201"]),
+        ("H-01", "GET /yukle/nc.txt -> 200 + govde", b"GET /yukle/nc.txt HTTP/1.1\r\n" + host + close + b"\r\n", {},
+         lambda s, c, b: s == ["200"] and b.endswith(b"merha")),
+        ("H-01", "DELETE /yukle/nc.txt -> 204", b"DELETE /yukle/nc.txt HTTP/1.1\r\n" + host + close + b"\r\n", {},
+         lambda s, c, b: s == ["204"]),
+        ("H-03", "return 301", b"GET /eski HTTP/1.1\r\n" + host + close + b"\r\n", {}, lambda s, c, b: s == ["301"]),
+        ("H-03", "olmayan sayfa -> ozel 404", b"GET /yok.html HTTP/1.1\r\n" + host + close + b"\r\n", {},
+         lambda s, c, b: s == ["404"] and b"OZEL-404" in b),
+        ("H-01", "CGI GET", b"GET /cgi/hello.py HTTP/1.1\r\n" + host + close + b"\r\n", {},
+         lambda s, c, b: s == ["200"] and b.endswith(b"CGI-HELLO")),
+        ("C-03", "127.0.0.2 ayni port, farkli site", b"GET / HTTP/1.1\r\n" + host + close + b"\r\n",
+         {"ip": "127.0.0.2"}, lambda s, c, b: s == ["200"] and b"SITE-B" in b),
+        ("R-01", "100 KB tek header", b"GET / HTTP/1.1\r\n" + host + b"X-Buyuk: " + b"a" * 100000 + b"\r\n" + close
+         + b"\r\n", {}, lambda s, c, b: len(s) == 1),
+    ]
+    for rid, name, data, opts, ok in cases:
+        try:
+            statuses, closed, out = nc(data, **opts)
+            body = out.partition(b"\r\n\r\n")[2]
+            report(rid, ok(statuses, closed, body), f"nc: {name}: {nc_desc(statuses, closed)}")
+        except OSError as e:
+            report(rid, False, f"nc: {name}: {type(e).__name__}: {e}")
+    report("R-01", srv.alive(), "nc testlerinden sonra sunucu ayakta ve GET / 200")
+
+
 # ---------------------------------------------------------------- main
 
 def main():
@@ -1015,6 +1140,8 @@ def main():
             test_siege(srv)
         elif MODE == "--bonus":
             test_bonus()
+        elif MODE == "--nc":
+            test_nc(srv)
         code = srv.stop()
         report("R-01", code is not None and code >= 0, f"SIGINT ile cikis kodu {code}")
         if MODE == "--valgrind":
