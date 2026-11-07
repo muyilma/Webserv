@@ -125,7 +125,10 @@ void HttpParser::parse()
         size_t chunk_size = 0;
         for (size_t k = 0; k < size_str.size(); k++) {
             int digit = utils::hexValue(size_str[k]);
-            if (digit == -1) { _state = PARSE_ERROR; return; }
+            if (digit == -1) 
+            { 
+                _state = PARSE_ERROR; return; 
+            }
             chunk_size = chunk_size * 16 + digit;
         }
 

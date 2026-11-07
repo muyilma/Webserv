@@ -198,7 +198,7 @@ bool parseSize(const std::string &str, size_t &out)
             return false;
 
         size_t digit = static_cast<size_t>(str[i] - '0');
-        if (value > max_val / 10 || (value == max_val / 10 && digit > max_val % 10))//burada ne oluyo bak
+        if (value > max_val / 10 || (value == max_val / 10 && digit > max_val % 10))
             return false;
         value = value * 10 + digit;
     }

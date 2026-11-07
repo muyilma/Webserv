@@ -74,16 +74,6 @@ HttpResponse ServerManager::errorResponse(Client& client, int status)
     return RequestHandler::error(status, srv);
 }
 
-bool listen_check(const std::vector<Listen> &listens, const std::string &ip, int port)
-{
-    for (size_t i = 0; i < listens.size(); i++)
-    {
-        if (listens[i].ip == ip && listens[i].port == port)
-            return true;
-    }
-    return false;
-}
-
 void ServerManager::setupServers()
 {
     signal(SIGPIPE, SIG_IGN);
@@ -99,9 +89,6 @@ void ServerManager::setupServers()
         {
             const std::string& ip = _config.servers[i].listens[j].ip;
             int port = _config.servers[i].listens[j].port;
-
-            if (listen_check(opened_listens, ip, port))
-                continue;      
             
             int socket_fd = socket(AF_INET,SOCK_STREAM,0);
             if (socket_fd == -1)
