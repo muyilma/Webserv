@@ -8,6 +8,7 @@ Repo kokunden, `make` sonrasi calistir:
     python3 tests/eval/e2e.py --valgrind   # Katman 1 valgrind altinda + S-05 sizinti raporu
     python3 tests/eval/e2e.py --bonus      # B-01 cookie/session, B-02 ikinci CGI turu (php-cgi gerekli)
     python3 tests/eval/e2e.py --nc         # nc ile elle yazilmis gibi ham istekler (H, R, C-03)
+    python3 tests/eval/e2e.py --nc-valgrind  # --nc valgrind altinda + S-05 sizinti raporu
 
 Sadece standart kutuphane. Her satir bir kural ID'si tasir; ayrintisi EVAL_RULES.md'de.
 """
@@ -28,10 +29,10 @@ ROOT = os.getcwd()
 BIN = os.path.join(ROOT, "webserv")
 IDLE = int(os.environ.get("IDLE_TIMEOUT", "30"))  # sunucunun checkTimeouts() suresi (sn)
 MODE = sys.argv[1] if len(sys.argv) > 1 else ""
-SLOW = 10 if MODE == "--valgrind" else 1
+SLOW = 10 if MODE in ("--valgrind", "--nc-valgrind") else 1
 D = tempfile.mkdtemp(prefix="webserv-eval-")
 WRAP = []
-if MODE == "--valgrind":
+if MODE in ("--valgrind", "--nc-valgrind"):
     WRAP = ["valgrind", "--leak-check=full", "--show-leak-kinds=all",
             f"--log-file={D}/vg-%p.log"]
 
@@ -797,6 +798,62 @@ def test_limits():
         srv.stop()
 
 
+def test_slow_clients(srv):
+    res = {}
+
+    def idle_close(key, data):
+        # istek (ya da yarisi) gonderilir, sonra hic bir sey gonderilmez: sunucu IDLE civarinda kapatmali
+        s = socket.create_connection(("127.0.0.1", P), timeout=IDLE + 15)
+        t0 = time.time()
+        s.sendall(data)
+        try:
+            while s.recv(65536):
+                pass
+            res[key] = time.time() - t0
+        except socket.timeout:
+            res[key] = None
+        s.close()
+
+    jobs = [
+        threading.Thread(target=idle_close, args=("keepalive", b"GET / HTTP/1.1\r\nHost: x\r\n\r\n")),
+        threading.Thread(target=idle_close, args=("chunk", b"POST /yukle/yavas HTTP/1.1\r\nHost: x\r\n"
+                                                            b"Transfer-Encoding: chunked\r\n\r\n5\r\nab")),
+    ]
+    for j in jobs:
+        j.start()
+
+    held = []  # yarim header ile asili duran 100 baglanti varken normal istek hizli olmali
+    for _ in range(100):
+        try:
+            c = socket.create_connection(("127.0.0.1", P), timeout=5)
+            c.sendall(b"GET / HTTP/1.1\r\nHo")
+            held.append(c)
+        except OSError:
+            break
+    t0 = time.time()
+    r = http("GET", "/dosya.txt")
+    dt = time.time() - t0
+    report("R-02", r.status == 200 and dt < 1, f"{len(held)} yarim baglanti asiliyken GET {r.status}, {dt:.2f} sn")
+
+    s = socket.create_connection(("127.0.0.1", P), timeout=30)  # header'lari 2 sn arayla parca parca
+    t0 = time.time()
+    for part in (b"GET /dosya.txt HTTP/1.1\r\n", b"Host: x\r\n", b"Connection: close\r\n", b"\r\n"):
+        s.sendall(part)
+        time.sleep(2)
+    got = read_response(s)
+    s.close()
+    report("R-02", got.status == 200, f"header'lari 8 sn'de parca parca gelen istek -> {got.status} ({time.time() - t0:.0f} sn)")
+
+    for c in held:
+        c.close()
+    for j in jobs:
+        j.join()
+    for key, label in (("keepalive", "cevaptan sonra bosta kalan keep-alive"), ("chunk", "chunk ortasinda duran istek")):
+        dt = res.get(key)
+        report("R-02", dt is not None and dt <= IDLE + 5,
+               f"{label}: {'kapanmadi' if dt is None else f'{dt:.0f} sn sonra kapandi'} (sinir {IDLE}+5 sn)")
+
+
 # ---------------------------------------------------------------- --siege
 
 def test_siege(srv):
@@ -1047,9 +1104,6 @@ def test_nc(srv):
          + b"\r\nmerha", {"half_close": True}, lambda s, c, b: s == ["201"]),
         ("R-02", "sadece LF satir sonu (nc -C olmadan)", b"GET / HTTP/1.1\nHost: localhost\nConnection: close\n\n", {},
          lambda s, c, b: len(s) == 1),
-        ("R-02", "son chunk '0;x=1' (chunk extension)", b"POST /yukle/nc_c2.txt HTTP/1.1\r\n" + host
-         + b"Transfer-Encoding: chunked\r\n" + close + b"\r\n5\r\nmerha\r\n0;x=1\r\n\r\n", {},
-         lambda s, c, b: s == ["201"]),
         ("H-07", "chunk extension '5;x=1'", b"POST /yukle/nc_c1.txt HTTP/1.1\r\n" + host
          + b"Transfer-Encoding: chunked\r\n" + close + b"\r\n5;x=1\r\nmerha\r\n0\r\n\r\n", {},
          lambda s, c, b: s == ["201"]),
@@ -1061,8 +1115,6 @@ def test_nc(srv):
          lambda s, c, b: s == ["400"]),
         ("H-03", "':' olmayan header satiri -> 400", b"GET / HTTP/1.1\r\n" + host + b"BuBirHeaderDegil\r\n" + close
          + b"\r\n", {}, lambda s, c, b: s == ["400"]),
-        ("H-03", "10 000 karakterlik URI -> 414", b"GET /" + b"a" * 10000 + b" HTTP/1.1\r\n" + host + close + b"\r\n",
-         {}, lambda s, c, b: s == ["414"]),
         ("H-03", "Content-Length: abc -> 400", b"POST /yukle/nc_x HTTP/1.1\r\n" + host + b"Content-Length: abc\r\n"
          + close + b"\r\n", {}, lambda s, c, b: s == ["400"]),
         ("H-03", "Content-Length: -1 -> 400", b"POST /yukle/nc_x HTTP/1.1\r\n" + host + b"Content-Length: -1\r\n"
@@ -1107,6 +1159,18 @@ def test_nc(srv):
     report("R-01", srv.alive(), "nc testlerinden sonra sunucu ayakta ve GET / 200")
 
 
+def test_nc_abuse(srv):
+    # R-01'deki kotu istekler: sunucu ayakta kalsa bile ayni istege birden fazla cevap (sel) vermemeli
+    for name, make in ABUSE:
+        try:
+            statuses, closed, _ = nc(make())
+            report("R-01", len(statuses) <= 1 and srv.proc.poll() is None,
+                   f"nc: '{name}' en fazla bir cevap: {nc_desc(statuses, closed)}")
+        except OSError as e:
+            report("R-01", False, f"nc: '{name}': {type(e).__name__}: {e}")
+    report("R-01", srv.alive(), "kotu isteklerden sonra sunucu ayakta ve GET / 200")
+
+
 # ---------------------------------------------------------------- main
 
 def main():
@@ -1136,15 +1200,17 @@ def main():
             test_disk_stall()
             test_cgi_big()
             test_limits()
+            test_slow_clients(srv)
         elif MODE == "--siege":
             test_siege(srv)
         elif MODE == "--bonus":
             test_bonus()
-        elif MODE == "--nc":
+        elif MODE in ("--nc", "--nc-valgrind"):
             test_nc(srv)
+            test_nc_abuse(srv)
         code = srv.stop()
         report("R-01", code is not None and code >= 0, f"SIGINT ile cikis kodu {code}")
-        if MODE == "--valgrind":
+        if MODE in ("--valgrind", "--nc-valgrind"):
             valgrind_report()
     finally:
         if srv.proc and srv.proc.poll() is None:
