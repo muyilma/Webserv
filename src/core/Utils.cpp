@@ -90,7 +90,6 @@ int hexValue(char c)
 }
 
 
-//TODO
 std::string decodePath(const std::string& s)
 {
     std::string out;
@@ -102,7 +101,7 @@ std::string decodePath(const std::string& s)
             int low = hexValue(s[i + 2]);
             if (high != -1 && low != -1)
             {
-                out += static_cast<char>(high * 16 + low); //casting 2 hexadecimal valuest to 8 bit char
+                out += static_cast<char>(high * 16 + low);
                 i += 2;
                 continue;
             }
@@ -197,7 +196,7 @@ bool parseSize(const std::string &str, size_t &out)
             return false;
 
         size_t digit = static_cast<size_t>(str[i] - '0');
-        if (value > max_val / 10 || (value == max_val / 10 && digit > max_val % 10))//burada ne oluyo bak
+        if (value > max_val / 10 || (value == max_val / 10 && digit > max_val % 10))
             return false;
         value = value * 10 + digit;
     }
@@ -220,4 +219,4 @@ in_addr_t inet_addr(const std::string& ip)
     freeaddrinfo(res);
     return s_addr;
 }
-} // namespace utils
+}

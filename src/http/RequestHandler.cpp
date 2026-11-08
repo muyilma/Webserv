@@ -25,8 +25,7 @@ RequestHandler::~RequestHandler()
 			close(cgiStdinFd);
 		if (cgiPid != -1)
 		{
-			// SIGKILL: yakalanamaz, yok sayilamaz. SIGTERM'i yok sayan bir script
-			// olsaydi asagidaki bloklayan waitpid hic donmez, tum sunucu donardi.
+			// SIGKILL cannot be ignored, so the blocking waitpid below always returns
 			kill(cgiPid, SIGKILL);
 			waitpid(cgiPid, NULL, 0);
 		}
@@ -123,7 +122,7 @@ static std::map<std::string, std::string> buildCgiEnv(const HttpRequest& req, co
 	std::string host_name = utils::getHeader(req.headers, "host");
 	if(srv.server_name.size() != 0)
 	{
-		env["SERVER_NAME"] = srv.server_name[0]; //default is the first one
+		env["SERVER_NAME"] = srv.server_name[0];
 		for(size_t i = 0; i < srv.server_name.size();i++)
 		{
 			if(host_name == srv.server_name[i])
@@ -157,7 +156,8 @@ static std::map<std::string, std::string> buildCgiEnv(const HttpRequest& req, co
 
 static bool parseCgiOutput(std::string& raw, HttpResponse& response)
 {
-	response.status = 0; // 0 = script Status yazmadi; asagida 200 ya da 302 olur
+	// 0 = the script sent no Status; set to 200 or 302 below
+	response.status = 0;
 
 	size_t blank = raw.find("\r\n\r\n");
 	size_t headerEndLen = 4;
@@ -188,7 +188,7 @@ static bool parseCgiOutput(std::string& raw, HttpResponse& response)
 			return false;
 		std::string key = line.substr(0, colon);
 		std::string value = utils::trim(line.substr(colon + 1));
-		std::string lower = utils::toLower(key); // header adlari buyuk/kucuk harfe duyarsiz: php "Content-type" yazar
+		std::string lower = utils::toLower(key);
 		if (lower == "status")
 		{
 			response.status = utils::atoi(value.substr(0, value.find(' ')));
@@ -205,7 +205,7 @@ static bool parseCgiOutput(std::string& raw, HttpResponse& response)
 			response.headers[key] = value;
 	}
 
-	// RFC 3875 6.2.3: Status'suz Location bir yonlendirmedir
+	// RFC 3875 6.2.3: Location without Status is a redirect
 	if (response.status == 0)
 	{
 		if (response.headers.count("Location"))
@@ -227,7 +227,6 @@ size_t RequestHandler::bodyLimit(const HttpRequest &req)
 	const LocationConfig *loc = NULL;
 	if (normalizePath(utils::decodePath(req.path), path))
 		loc = findLocation(path);
-	// location limit yazmadiysa (0) server limitini miras alir, nginx gibi
 	if(loc == NULL || loc->client_max_body_size == 0)
 		return server->client_max_body_size;
 	return loc->client_max_body_size;
@@ -241,7 +240,6 @@ HttpResponse RequestHandler::error(int status, const ServerConfig *server)
 	if (it == server->error_pages.end())
 		return utils::defaultErrorPage(status);
 
-	// sayfa URI'si normal istek gibi cozulur: eslesen location'in root/alias'i
 	RequestHandler tmp(*server);
 	const LocationConfig* loc = tmp.findLocation(it->second);
 	if (loc == NULL)
@@ -254,8 +252,6 @@ HttpResponse RequestHandler::error(int status, const ServerConfig *server)
 
 	std::istreambuf_iterator<char> first(file);
 	std::istreambuf_iterator<char> last;
-	//For performance i use iterators while loop is so slow for these interections
-	//
 	x.body.assign(first, last);
 
 	x.status = status;
@@ -270,7 +266,7 @@ void RequestHandler::closeCgiStdin(Step& x)
 		x.unwatch.push_back(cgiStdinFd);
 		close(cgiStdinFd);
 		cgiStdinFd = -1;
-		std::string().swap(cgiBody); // CGI artik okumuyor: govdenin bellegini birak
+		std::string().swap(cgiBody);
 	}
 }
 
@@ -292,7 +288,6 @@ Step RequestHandler::handle(HttpRequest &req)
 
 bool RequestHandler::validateRequest(HttpRequest &req, std::string &path, Step &x)
 {
-	// Govde limiti conf'tan; direktif verilmemisse (0) sinirsiz sayilir
 	size_t limit = bodyLimit(req);
 	if(limit != 0 && req.body.size() > limit)
 	{
@@ -314,13 +309,12 @@ const LocationConfig* RequestHandler::applyLocationRules(HttpRequest &req, const
 
 	if(best == NULL)
 	{
-		//TODO conf has no location so maybe use Default Settings?
 		x.response = error(404,server);
 		return NULL;
 	}
 
 	bool allowed = false;
-	if (best->allowed_methods.empty()) //all methods are allowed
+	if (best->allowed_methods.empty())
 		allowed = true;
 	else if(std::find(best->allowed_methods.begin(), best->allowed_methods.end(), req.method) != best->allowed_methods.end())
 		allowed = true;
@@ -389,7 +383,7 @@ Step RequestHandler::executeCgi(HttpRequest &req, const std::string &path, const
 		x.response = error(500, server);
 		return x;
 	}
-	std::flush(std::cout); //flushing the cout because stdout will be pipe after this
+	std::flush(std::cout);
 	int id = fork();
 	if(id == -1)
 	{
@@ -403,14 +397,14 @@ Step RequestHandler::executeCgi(HttpRequest &req, const std::string &path, const
 	}
 	else if(id == 0)
 	{
-		close(output_pipe[0]); //child will not read so close it !!!
-		close(input_pipe[1]); //child will not write anything so close it!!
+		close(output_pipe[0]);
+		close(input_pipe[1]);
 	 	ResponseHandler::handle_cgi_child(output_pipe[1], input_pipe[0], env_variables, scriptPath, interpreter);
 	}
-	else //parent processs
+	else
 	{
-		close(output_pipe[1]); //parent will not write anything so close it!!
-		close(input_pipe[0]); //parent will not read anything so close it!!
+		close(output_pipe[1]);
+		close(input_pipe[0]);
 		fcntl(input_pipe[1], F_SETFL, O_NONBLOCK);
 
 
@@ -422,14 +416,13 @@ Step RequestHandler::executeCgi(HttpRequest &req, const std::string &path, const
 		cgiInOffset = 0;
 		cgiBuffer.clear();
 
+		// the body is written from the event loop so the output can be read at the same time (no pipe deadlock)
 		struct WatchFd out = WatchFd();
 		out.fd = output_pipe[0];
 		fcntl(output_pipe[0], F_SETFL, O_NONBLOCK);
 		out.events = EPOLLIN;
 		x.watch.push_back(out);
 
-		// govde olay dongusunde yazilir; ayni anda CGI ciktisi okunabilsin ki
-		// buyuk govdelerde iki boru birbirini kilitlemesin
 		struct WatchFd in = WatchFd();
 		in.fd = input_pipe[1];
 		in.events = EPOLLOUT;
@@ -444,16 +437,14 @@ Step RequestHandler::executeMethod(HttpRequest &req, const std::string &path, co
 	Step x;
 	x.kind = Step::RESPOND;
 	std::string diskPath;
-	//POST ve DELETE ayni klasorle calisir: hedefi tek yerde hesapla
 	if ((req.method == "DELETE" || req.method == "POST"))
 		diskPath = resolveUploadPath(*best, path);
 	else
-		diskPath = resolveDiskPath(*best, path); // its final version of path root + req
+		diskPath = resolveDiskPath(*best, path);
 	x.response = ResponseHandler::handle(diskPath, path, req, *best, *server);
 	return x;
 }
 
-//UZERINDEN GEC
 
 
 Step RequestHandler::onReady(int fd, uint32_t revents)
@@ -463,7 +454,7 @@ Step RequestHandler::onReady(int fd, uint32_t revents)
 
 	if (fd == cgiStdinFd)
 	{
-		if (revents & (EPOLLERR | EPOLLHUP)) // CGI artik okumuyor (öldü/çikti)
+		if (revents & (EPOLLERR | EPOLLHUP))
 		{
 			closeCgiStdin(x);
 			return x;
@@ -477,13 +468,12 @@ Step RequestHandler::onReady(int fd, uint32_t revents)
 				if (n > 0)
 					cgiInOffset += static_cast<size_t>(n);
 			}
-			if (cgiInOffset >= cgiBody.size()) // gövde bitti: CGI EOF görecek
+			if (cgiInOffset >= cgiBody.size())
 				closeCgiStdin(x);
 		}
 		return x;
 	}
 
-	// ayni epoll turunda gelebilen bayat (kapanmis) fd olaylari: yok say
 	if (!cgiActive || fd != cgiPipeFd)
 		return x;
 
@@ -495,7 +485,6 @@ Step RequestHandler::onReady(int fd, uint32_t revents)
 			cgiBuffer.append(buf, static_cast<size_t>(n));
 		else if (n == 0)
 		{
-			// Output pipe closed: CGI finished
 			close(fd);
 			closeCgiStdin(x);
 			cgiActive = false;
@@ -504,27 +493,27 @@ Step RequestHandler::onReady(int fd, uint32_t revents)
 			{
 				pid_t return_pid = waitpid(cgiPid, NULL, WNOHANG); 
 				if(return_pid == 0)
-					kill(cgiPid,SIGKILL); //sdout closed but script not finished so
+					kill(cgiPid,SIGKILL);
 				waitpid(cgiPid, NULL, 0);
 				cgiPid = -1;
 			}
 			x.kind = Step::RESPOND;
 			if (cgiBuffer.empty())
-				x.response = error(502, server); // CGI produced no output (likely execve failed)
+				x.response = error(502, server);
 			else
 				if(parseCgiOutput(cgiBuffer, x.response) == false)
 					x.response = error(502, server);
 		}
 		else
 		{
-			// read returned -1; without errno we cannot distinguish EAGAIN from a
-			// real error. We return WAIT and let the event loop tell us again.
+			// read returned -1: without errno EAGAIN looks like an error, so wait for the next event
 			return x;
 		}
 	}
-	else if (revents & (EPOLLERR | EPOLLHUP)) // fd error or pipe hang up (closed)
+	else if (revents & (EPOLLERR | EPOLLHUP))
 	{
-		if(!(cgiBuffer.empty())) //there is a tricky situation in this case POLLHUP means pipe closed but there will remain cgi buffer. But kernel sends POLLHUP instaead of PULLIN so there is valid data in there but we just did the error in this if. So i fixed it
+		// a closed pipe can report only EPOLLHUP; the output read so far is still valid
+		if(!(cgiBuffer.empty()))
 		{
 			if(parseCgiOutput(cgiBuffer, x.response) == false)
 				x.response = error(502, server);
@@ -539,7 +528,7 @@ Step RequestHandler::onReady(int fd, uint32_t revents)
 		{
 			pid_t return_pid = waitpid(cgiPid, NULL, WNOHANG); 
 			if(return_pid == 0)
-				kill(cgiPid,SIGKILL); //sdout closed but script not finished so
+				kill(cgiPid,SIGKILL);
 			waitpid(cgiPid, NULL, 0);
 			cgiPid = -1;
 		}

@@ -342,7 +342,7 @@ void ServerManager::handleClientWrite(int client_fd)
                 host = req.headers["host"];
 
             if (client.getHandler() == NULL) {
-                const ServerConfig* srv = findServerConfig(_config, client.getServerIp(), client.getServerPort(), host);//find servera bakılmadı
+                const ServerConfig* srv = findServerConfig(_config, client.getServerIp(), client.getServerPort(), host);
                 if (srv == NULL) {
                     closeConnection(client_fd);
                     return;

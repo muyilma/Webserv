@@ -54,7 +54,6 @@ HttpResponse ResponseHandler::redirect_handler(int status_code,const std::string
 
 HttpResponse ResponseHandler::handle(const std::string& diskPath,const std::string& path,const HttpRequest &req, const LocationConfig& loc,const ServerConfig& srv)
 {
-	// HEAD de GET gibi hazirlanir; govdeyi serialize() atar ki Content-Length dogru kalsin
 	if(req.method == "GET" || req.method == "HEAD")
 		return handle_get(diskPath,req,loc,srv);
 	else if(req.method == "POST")
@@ -62,7 +61,6 @@ HttpResponse ResponseHandler::handle(const std::string& diskPath,const std::stri
 	else if(req.method == "DELETE")
 		return handle_delete(diskPath, loc,srv);
 
-	//bilinmeyen metot (PUT, PATCH...) -> 501
 	HttpResponse response;
 	response.status = 501;
 	return response;
@@ -73,7 +71,7 @@ static int check_stat(struct stat &info, const std::string& diskPath)
 {
 	if (::stat(diskPath.c_str(), &info) == -1)
 	{
-		// errno kullanmak yasak; access() ile varlik/yetki ayirt et
+		// errno is not allowed: access() tells a missing file from other errors
 		if (::access(diskPath.c_str(), F_OK) == -1)
 			return 404;
 		return 500;
@@ -91,7 +89,7 @@ HttpResponse ResponseHandler::handle_get(const std::string& diskPath,const HttpR
 	if(S_ISDIR(info.st_mode) != 0)
 	{
 		if (!utils::endsWithSlash(req.path))
-		{	//BAKILACAK
+		{
 			std::string red_path;
 			if(!req.query.empty())
 				red_path = req.path + '/' + '?' +req.query;
@@ -117,7 +115,7 @@ HttpResponse ResponseHandler::handle_get(const std::string& diskPath,const HttpR
 		if (utils::endsWithSlash(req.path))
 			return RequestHandler::error(404, &srv);
 	}
-	return serveFile(diskPath,srv,info); //Its normal file on the directory
+	return serveFile(diskPath,srv,info);
 }
 
 
@@ -127,7 +125,7 @@ HttpResponse ResponseHandler::serveFile(const std::string& diskPath,const Server
 	if (!S_ISREG(info.st_mode))
 		return RequestHandler::error(403, &srv);
 	
-	const size_t MAX_FILE_SIZE = 10 * 1024 * 1024; //max file site is 10MB
+	const size_t MAX_FILE_SIZE = 10 * 1024 * 1024;
 	if (static_cast<size_t>(info.st_size) > MAX_FILE_SIZE)
 		return RequestHandler::error(500, &srv);
 
@@ -145,8 +143,7 @@ HttpResponse ResponseHandler::serveFile(const std::string& diskPath,const Server
 }
 
 
-//BAKILACAK
-HttpResponse ResponseHandler::listDirectory(const std::string& diskPath, const ServerConfig& srv,const std::string &url) //case for autoindex creating an html for indexing
+HttpResponse ResponseHandler::listDirectory(const std::string& diskPath, const ServerConfig& srv,const std::string &url)
 {
 	DIR* dir = opendir(diskPath.c_str());
 	if (dir == NULL)
@@ -188,14 +185,13 @@ HttpResponse ResponseHandler::listDirectory(const std::string& diskPath, const S
 }
 
 
-//UPLOAD STORE GEREKLI MI
 
 HttpResponse ResponseHandler::handle_post(const std::string& diskPath,const std::string& path,const HttpRequest &req, const LocationConfig& loc,const ServerConfig& srv)
 {
 	if(!loc.upload_enable)
 		return RequestHandler::error(403, &srv);
 	if(loc.upload_store.empty())
-		return RequestHandler::error(405, &srv); //ngnix returned 405 so i did it too
+		return RequestHandler::error(405, &srv);
 	
 	HttpResponse x;
 
@@ -252,13 +248,11 @@ HttpResponse ResponseHandler::handle_delete(const std::string& diskPath, const L
 
 void ResponseHandler::handle_cgi_child(const int output_fd,const int input_fd,std::map<std::string, std::string>& env_variables,const std::string& scriptPath,const std::string& interpreter)
 {
-	// Script needs to read request body from STDIN, so body comes from parent through input pipe
 	dup2(input_fd, STDIN_FILENO);
-	close(input_fd); // there is no need for the twin, stdin now points to the pipe
+	close(input_fd);
 
-	// Scripts will use STDOUT, so redirect stdout to output pipe to give response back to parent
 	dup2(output_fd, STDOUT_FILENO);
-	close(output_fd); // stdout now points to the pipe
+	close(output_fd);
 
 	for (int i = 3; i < 1024; ++i) {
         close(i);
@@ -280,7 +274,6 @@ void ResponseHandler::handle_cgi_child(const int output_fd,const int input_fd,st
 	}
 
 	std::string interp = interpreter;
-	//if there is relative interpreter path
 	if (!interp.empty() && interp[0] != '/' && !scriptDir.empty() && scriptDir[0] != '/')
 	{
 		size_t components = 0;
@@ -308,7 +301,6 @@ void ResponseHandler::handle_cgi_child(const int output_fd,const int input_fd,st
 
 	execve(interp.c_str(), argv, &envp[0]);
 
-	// if execve fails these lines of code will work
 
 	std::exit(1);
 }

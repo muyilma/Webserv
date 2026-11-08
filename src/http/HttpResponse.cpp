@@ -2,11 +2,9 @@
 #include "../../includes/core/Utils.hpp"
 #include <cstddef>
 
-// headOnly: HEAD istegi. Content-Length GET'teki gibi gercek boyu soyler, govde yazilmaz (RFC 9110 8.6)
 std::string HttpResponse::serialize(bool headOnly) const
 {
 	std::string out;
-	// govde tek seferde sigsin: buyurken kapasite ikiye katlanip gecici kopya olusmasin
 	out.reserve(body.size() + 1024);
 
 	out += "HTTP/1.1 ";

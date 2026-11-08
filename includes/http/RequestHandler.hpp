@@ -10,7 +10,7 @@
 #include "HttpRequest.hpp"
 #include "HttpResponse.hpp"
 
-struct WatchFd { //CGI
+struct WatchFd {
     int   fd;
     uint32_t events;
 };
@@ -27,7 +27,7 @@ struct Step {
     Step() : kind(RESPOND) {}
     HttpResponse         response;
     std::vector<WatchFd> watch;
-    std::vector<int>     unwatch; // epoll'den cikarilacak fd'ler (kapanan CGI stdin)
+    std::vector<int>     unwatch;
 };
 
 class RequestHandler {
@@ -36,17 +36,16 @@ private:
 
 	const ServerConfig* server;
 
-	// CGI state
 	bool        cgiActive;
 	pid_t       cgiPid;
-	int         cgiPipeFd;   // CGI stdout (parent okur)
-	int         cgiStdinFd;  // CGI stdin (parent yazar), -1 = kapali
-	std::string cgiBody;     // gövde, olay döngüsünde parça parça yazilir
+	int         cgiPipeFd;
+	int         cgiStdinFd;
+	std::string cgiBody;
 	size_t      cgiInOffset;
 	std::string cgiBuffer;
 
 	const LocationConfig* findLocation(const std::string& path);
-	bool            normalizePath(const std::string& path, std::string& out); //NOTE A decoded sekilde path vermeli bana!
+	bool            normalizePath(const std::string& path, std::string& out);
 	std::string     resolveDiskPath(const LocationConfig& loc, const std::string& path);
 	std::string     resolveUploadPath(const LocationConfig& loc, const std::string& path);
 	bool            validateRequest(HttpRequest& req, std::string& path, Step& x);

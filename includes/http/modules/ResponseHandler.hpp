@@ -11,14 +11,14 @@
 class ResponseHandler
 {
 private:
-	ResponseHandler(); //there will be no instance for this class
+	ResponseHandler();
 	ResponseHandler(const ResponseHandler& other);
 	ResponseHandler& operator=(const ResponseHandler& other);
 
 public:
     ~ResponseHandler();
 
-    static HttpResponse redirect_handler(int status_code ,const std::string& target); //TODO
+    static HttpResponse redirect_handler(int status_code ,const std::string& target);
     static HttpResponse handle(const std::string& diskPath,const std::string& path,const HttpRequest &req, const LocationConfig& loc,const ServerConfig& srv);
     static HttpResponse handle_get(const std::string& diskPath,const HttpRequest &req, const LocationConfig& loc,const ServerConfig& srv);
     static HttpResponse handle_post(const std::string& diskPath,const std::string& path,const HttpRequest &req, const LocationConfig& loc,const ServerConfig& srv);
