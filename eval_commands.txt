@@ -14,27 +14,25 @@ Start:
     curl -I $B/                          # 405 (HEAD is not allowed in /)
 
 2. Image upload (--data-binary)
-    IMG=/home/iarslan/Desktop/asd.jpg; NAME=asd.jpg; TYPE=image/jpeg
-    # for a PNG: IMG=/home/iarslan/Desktop/asd.png; NAME=asd.png; TYPE=image/png
     # use --data-binary, not -d: -d removes newlines and breaks the image
     # the URL must end with the file name: POST to /uploads/ saves upload_N without an extension
 
     # upload
-    curl -i -X POST --data-binary @$IMG -H "Content-Type: $TYPE" $B/uploads/$NAME   # 201, Location: /uploads/<NAME>
+    curl -i -X POST --data-binary @/home/iarslan/Desktop/asd.png -H "Content-Type: image/png" http://127.0.0.1:9000/uploads/asd.png   # 201, Location: /uploads/asd.png
 
     # check
-    curl -s $B/uploads/$NAME | cmp - $IMG && echo same                     # same bytes
-    curl -s -o /dev/null -w '%{content_type}\n' $B/uploads/$NAME          # $TYPE (from the extension)
-    curl -i $B/uploads/                                                     # autoindex lists the file
-    # browser: http://127.0.0.1:9000/uploads/$NAME shows the image
+    curl -s http://127.0.0.1:9000/uploads/asd.png | cmp - /home/iarslan/Desktop/asd.png && echo same   # same bytes
+    curl -s -o /dev/null -w '%{content_type}\n' http://127.0.0.1:9000/uploads/asd.png                 # image/png
+    curl -i http://127.0.0.1:9000/uploads/                                                            # autoindex lists asd.png
+    # browser: http://127.0.0.1:9000/uploads/asd.png shows the image
 
     # delete
-    curl -i -X DELETE $B/uploads/$NAME    # 204
-    curl -i $B/uploads/$NAME              # 404
+    curl -i -X DELETE http://127.0.0.1:9000/uploads/asd.png   # 204
+    curl -i http://127.0.0.1:9000/uploads/asd.png             # 404
 
     # chunked upload
-    curl -i -X POST -H "Transfer-Encoding: chunked" --data-binary @$IMG $B/uploads/chunk_$NAME   # 201
-    curl -i -X DELETE $B/uploads/chunk_$NAME                                                    # 204
+    curl -i -X POST -H "Transfer-Encoding: chunked" --data-binary @/home/iarslan/Desktop/asd.png http://127.0.0.1:9000/uploads/chunk.png   # 201
+    curl -i -X DELETE http://127.0.0.1:9000/uploads/chunk.png                                                                          # 204
 
 3. Config
     curl -i $B/old                       # 301, Location: /
