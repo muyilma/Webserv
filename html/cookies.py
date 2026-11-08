@@ -56,7 +56,7 @@ if action == "sil":
     if sid:
         os.remove(session_file(sid))
     sid, session = "", {}
-    message = "Bütün cookie'ler silindi ve sunucudaki oturum kaldırıldı. Sayfayı yenileyince yeni bir oturum açılır."
+    message = "Bütün cookie'ler silindi ve sunucudaki oturum kaldırıldı. Yeni oturum için 'Yenile' linkine tıkla."
 else:
     if not sid:
         sid = secrets.token_hex(16)
@@ -64,25 +64,7 @@ else:
         set_cookie("sid", sid, "; HttpOnly")
     session["istek_sayisi"] = session.get("istek_sayisi", 0) + 1
 
-    if action == "kabul":
-        set_cookie("consent", "hepsi", "; Max-Age=%d" % YEAR)
-        set_cookie("tema", cookies.get("tema", "acik"), "; Max-Age=%d" % YEAR)
-        message = "Bütün cookie'ler kabul edildi. Bu tek cevapta birden fazla Set-Cookie satırı gönderildi."
-    elif action == "zorunlu":
-        set_cookie("consent", "zorunlu", "; Max-Age=%d" % YEAR)
-        message = "Sadece zorunlu cookie'ler kullanılacak."
-    elif action == "geri":
-        set_cookie("consent", "zorunlu", "; Max-Age=%d" % YEAR)
-        for name in ("tema", "ziyaret"):
-            if name in cookies:
-                delete_cookie(name)
-        message = "İzin geri çekildi: isteğe bağlı cookie'ler silindi, oturum cookie'si duruyor."
-    elif action == "tema":
-        if cookies.get("consent") == "hepsi":
-            set_cookie("tema", "koyu" if cookies.get("tema") == "acik" else "acik", "; Max-Age=%d" % YEAR)
-        else:
-            message = "Tema tercihi isteğe bağlı bir cookie; önce izin vermelisin."
-    elif action == "giris":
+    if action == "giris":
         name = form.get("isim", [""])[0].strip()[:40]
         if name:
             session["isim"] = name
@@ -91,23 +73,13 @@ else:
         session.pop("isim", None)
         message = "Çıkış yapıldı."
 
-    if cookies.get("consent") == "hepsi":
-        visits = cookies.get("ziyaret", "0")
-        set_cookie("ziyaret", str(int(visits) + 1 if visits.isdigit() else 1), "; Max-Age=%d" % YEAR)
+    visits = cookies.get("ziyaret", "0")
+    set_cookie("ziyaret", str(int(visits) + 1 if visits.isdigit() else 1), "; Max-Age=%d" % YEAR)
 
     with open(session_file(sid), "w") as f:
         json.dump(session, f)
 
 
-def rows(pairs):
-    if not pairs:
-        return '<p class="muted">(yok)</p>'
-    return "<table>" + "".join("<tr><th>%s</th><td>%s</td></tr>" % (html.escape(k), html.escape(v))
-                               for k, v in pairs) + "</table>"
-
-
-consent = cookies.get("consent", "")
-dark = consent == "hepsi" and cookies.get("tema") == "koyu"
 name = session.get("isim", "")
 
 if name:
@@ -119,66 +91,40 @@ elif action != "sil":
 else:
     login = ""
 
-banner = ""
-if not consent and action != "sil":
-    banner = """<div class="banner">
-        <p><b>Bu site cookie kullanıyor.</b> Oturumun için <b>zorunlu</b> bir cookie (<code>sid</code>) zaten konuldu;
-        site onsuz çalışmadığı için bunun için izin istemiyoruz. Tema tercihi ve ziyaret sayacı için
-        <b>isteğe bağlı</b> cookie'ler kullanmak istiyoruz.</p>
-        <a class="button" href="/cookies.py?islem=zorunlu">Sadece zorunlu</a>
-        <a class="button" href="/cookies.py?islem=kabul">Hepsini kabul et</a>
-    </div>"""
-
 headers = ["Content-Type: text/html; charset=UTF-8"] + ["Set-Cookie: " + c for c in set_cookies]
 print("\r\n".join(headers) + "\r\n\r\n", end="")
 print("""<!DOCTYPE html>
 <html lang="tr">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Cookie ve oturum</title>
 </head>
-<body class="%s">
-    <header><a href="/">webserv demo</a> / Cookie ve oturum</header>
-    <main>
-        %s
-        <section>
-            <h2>Oturum</h2>
-            %s
-            <p class="muted">Bu oturumdaki istek sayısı: %d · İzin durumu: <b>%s</b> · Tema: <b>%s</b> · Ziyaret sayacı (cookie): <b>%s</b></p>
-            <p>
-                <a class="button" href="/cookies.py">Yenile</a>
-                <a class="button" href="/cookies.py?islem=tema">Temayı değiştir</a>
-                <a class="button" href="/cookies.py?islem=geri">İzni geri çek</a>
-                <a class="button danger" href="/cookies.py?islem=sil">Bütün cookie'leri sil</a>
-            </p>
-        </section>
-        <section>
-            <h2>Cookie paneli</h2>
-            <h3>1. Tarayıcının bu istekte gönderdiği <code>Cookie</code> header'ı</h3>
-            <pre>%s</pre>
-            <h3>2. Sunucunun bu cevapta gönderdiği <code>Set-Cookie</code> satırları</h3>
-            <pre>%s</pre>
-            <h3>3. Sunucuda saklanan oturum (session)</h3>
-            <pre>%s</pre>
-            <h3>4. JavaScript'in görebildiği cookie'ler (<code>document.cookie</code>)</h3>
-            <pre id="jscookies"></pre>
-            <p class="muted"><code>sid</code> burada görünmüyor çünkü <code>HttpOnly</code>: JavaScript okuyamıyor,
-            bu yüzden bir XSS saldırısıyla çalınamıyor.</p>
-        </section>
-    </main>
-    <script>
-        document.getElementById("jscookies").textContent = document.cookie || "(boş)";
-    </script>
+<body>
+    <p><a href="/">Ana sayfa</a></p>
+    <h1>Cookie ve oturum</h1>
+    %s
+    <h2>Ziyaret sayacı (cookie)</h2>
+    <p>Bu sayfayı <b>%s</b> kez açtın. Sayı tarayıcıdaki <code>ziyaret</code> cookie'sinde duruyor.</p>
+    <h2>Giriş (session)</h2>
+    %s
+    <p>Bu oturumdaki istek sayısı: %d</p>
+    <p>
+        <a href="/cookies.py">Yenile</a> ·
+        <a href="/cookies.py?islem=sil">Bütün cookie'leri sil</a>
+    </p>
+    <h2>Cookie paneli</h2>
+    <h3>1. Tarayıcının bu istekte gönderdiği <code>Cookie</code> header'ı</h3>
+    <pre>%s</pre>
+    <h3>2. Sunucunun bu cevapta gönderdiği <code>Set-Cookie</code> satırları</h3>
+    <pre>%s</pre>
+    <h3>3. Sunucuda saklanan oturum (session)</h3>
+    <pre>%s</pre>
 </body>
 </html>""" % (
-    "koyu" if dark else "",
-    banner + ('<section class="note">%s</section>' % html.escape(message) if message else ""),
+    "<p><b>%s</b></p>" % html.escape(message) if message else "",
+    html.escape(cookies.get("ziyaret", "-")),
     login,
     session.get("istek_sayisi", 0),
-    html.escape(consent or "henüz seçilmedi"),
-    html.escape(cookies.get("tema", "-") if consent == "hepsi" else "-"),
-    html.escape(cookies.get("ziyaret", "-")),
     html.escape("Cookie: " + raw_cookie if raw_cookie else "(Cookie header'ı yok: tarayıcının bu siteye ait cookie'si yok)"),
     html.escape("\n".join("Set-Cookie: " + c for c in set_cookies) or "(bu cevapta Set-Cookie yok)"),
     html.escape(json.dumps(session, ensure_ascii=False, indent=2) if session else "(oturum yok)"),
