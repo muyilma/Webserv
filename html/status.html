@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Status codes</title>
+</head>
+<body>
+    <p><a href="/">Home</a></p>
+    <h1>Status codes</h1>
+
+    <h2>From the browser</h2>
+    <table border="1" cellpadding="6">
+        <tr><th>Expected</th><th>Request</th></tr>
+        <tr><td>200</td><td><a href="/index.html">GET /index.html</a></td></tr>
+        <tr><td>201</td><td>
+            <form method="POST" action="/uploads/status-test.txt">
+                POST /uploads/status-test.txt
+                <input name="content" value="uploaded from the status page">
+                <button>Send</button>
+            </form>
+        </td></tr>
+        <tr><td>301</td><td><a href="/old">GET /old</a> (return 301 /)</td></tr>
+        <tr><td>404</td><td><a href="/missing.html">GET /missing.html</a> (custom 404 page)</td></tr>
+        <tr><td>405</td><td>
+            <form method="POST" action="/forbidden/">
+                POST /forbidden/ (only GET and DELETE are allowed)
+                <button>Send</button>
+            </form>
+        </td></tr>
+        <tr><td>413</td><td>
+            <form method="POST" action="/limit">
+                POST /limit (limit 100 bytes)
+                <textarea name="text" rows="2" cols="60">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</textarea>
+                <button>Send</button>
+            </form>
+        </td></tr>
+        <tr><td>502</td><td><a href="/broken.py">GET /broken.py</a> (CGI with a syntax error)</td></tr>
+        <tr><td>504</td><td><a href="/infinite.py">GET /infinite.py</a> (CGI that never ends, takes ~30 s)</td></tr>
+    </table>
+
+    <h2>From the terminal</h2>
+    <p>An HTML form can only send GET and POST, so these use curl:</p>
+    <pre>
+curl -i -X DELETE http://127.0.0.1:4242/uploads/status-test.txt   # 204
+curl -i -X DELETE http://127.0.0.1:4242/forbidden/file            # 403
+curl -i -X DELETE http://127.0.0.1:4242/index.html                # 405
+curl -i -X FOO    http://127.0.0.1:4242/                          # 405
+    </pre>
+</body>
+</html>

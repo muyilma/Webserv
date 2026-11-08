@@ -21,7 +21,7 @@ ENV = {"PATH": "/usr/bin:/bin"}
 
 
 def compile_and_run(lang, code):
-    work = tempfile.mkdtemp(prefix="derleyici_")
+    work = tempfile.mkdtemp(prefix="compiler_")
     try:
         if lang == "cpp":
             compiler = "g++"
@@ -44,7 +44,7 @@ def compile_and_run(lang, code):
             run = subprocess.run([binary], capture_output=True, text=True,
                                  env=ENV, cwd=work, timeout=RUN_TIMEOUT)
         except subprocess.TimeoutExpired:
-            return output + f"Program {RUN_TIMEOUT} saniyede bitmedi ve durduruldu."
+            return output + f"The program did not finish in {RUN_TIMEOUT} seconds and was stopped."
         return output + run.stdout + run.stderr
     finally:
         shutil.rmtree(work, ignore_errors=True)
@@ -56,8 +56,8 @@ output = ""
 
 if os.environ.get("REQUEST_METHOD") == "POST":
     form = parse_qs(sys.stdin.read(), keep_blank_values=True)
-    lang = form.get("dil", ["c"])[0]
-    code = form.get("kod", [""])[0]
+    lang = form.get("lang", ["c"])[0]
+    code = form.get("code", [""])[0]
     output = compile_and_run(lang, code)[:OUTPUT_LIMIT]
 
 c_selected = " selected" if lang == "c" else ""
@@ -66,23 +66,23 @@ cpp_selected = " selected" if lang == "cpp" else ""
 print("Content-Type: text/html; charset=UTF-8\r")
 print("\r")
 print(f"""<!DOCTYPE html>
-<html lang="tr">
+<html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>C/C++ derleyici</title>
+    <title>C/C++ compiler</title>
 </head>
 <body>
-    <p><a href="/">Ana sayfa</a></p>
-    <h1>C/C++ derleyici</h1>
-    <form method="POST" action="/derleyici.py">
-        <select name="dil">
+    <p><a href="/">Home</a></p>
+    <h1>C/C++ compiler</h1>
+    <form method="POST" action="/compiler.py">
+        <select name="lang">
             <option value="c"{c_selected}>C (gcc)</option>
             <option value="cpp"{cpp_selected}>C++ (g++)</option>
         </select><br>
-        <textarea name="kod" rows="20" cols="100" spellcheck="false">{html.escape(code)}</textarea><br>
-        <button>Derle ve çalıştır</button>
+        <textarea name="code" rows="20" cols="100" spellcheck="false">{html.escape(code)}</textarea><br>
+        <button>Compile and run</button>
     </form>
-    <h2>Çıktı</h2>
+    <h2>Output</h2>
     <pre>{html.escape(output)}</pre>
 </body>
 </html>""")

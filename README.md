@@ -62,19 +62,19 @@ Routes on port 4242:
 | `/` | Static files, `index.html`, CGI for `.py`, `.php` and `.c`, custom 404 page |
 | `/uploads` | `GET`, `POST` (upload) and `DELETE`, directory listing |
 | `/limit` | `POST` only, body limit of 100 bytes (`413` when larger) |
-| `/yasak` | `DELETE` allowed but no upload directory (`403`) |
-| `/eski` | `301` redirect to `/` |
+| `/forbidden` | `DELETE` allowed but no upload directory (`403`) |
+| `/old` | `301` redirect to `/` |
 
 ### Demo site pages
 
 | Page | Feature |
 |---|---|
-| `/hesap.py`, `/hesap.php` | The same calculator in Python and PHP (CGI with `GET`) |
-| `/derleyici.py` | Compiles and runs C/C++ code sent in the `POST` body |
+| `/calc.py`, `/calc.php` | The same calculator in Python and PHP (CGI with `GET`) |
+| `/compiler.py` | Compiles and runs C/C++ code sent in the `POST` body |
 | `/cookies.py` | Visit counter in a cookie, login stored in a server-side session |
 | `/cgi/cwd.py` | CGI reads `data.txt` next to it with a relative path |
-| `/durum.html` | Requests that return 200, 201, 301, 403, 404, 405, 413, 502 and 504 |
-| `/bozuk.py`, `/sonsuz.py` | Broken CGI (`502`) and never-ending CGI (`504`) |
+| `/status.html` | Requests that return 200, 201, 301, 403, 404, 405, 413, 502 and 504 |
+| `/broken.py`, `/infinite.py` | Broken CGI (`502`) and never-ending CGI (`504`) |
 
 Examples with `curl`:
 
@@ -116,4 +116,4 @@ We used AI in two places:
 - **Planning:** while designing the overall structure of the project, to discuss the
   architecture (configuration parsing, event loop, request handling, CGI).
 - **Demo site (`html/`):** to help write the HTML pages and the CGI scripts in it
-  (`cookies.py`, `derleyici.py`, `hesap.py`, `hesap.php`, `cwd.py` and the others).
+  (`cookies.py`, `compiler.py`, `calc.py`, `calc.php`, `cwd.py` and the others).

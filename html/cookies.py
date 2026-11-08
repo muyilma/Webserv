@@ -12,7 +12,7 @@ SESSION_DIR = "/tmp/webserv_demo_sessions"
 YEAR = 365 * 24 * 3600
 
 query = parse_qs(os.environ.get("QUERY_STRING", ""))
-action = query.get("islem", [""])[0]
+action = query.get("action", [""])[0]
 
 form = {}
 if os.environ.get("REQUEST_METHOD") == "POST":
@@ -66,65 +66,65 @@ if session_exists(sid):
 else:
     sid = ""
 
-if action == "katil":
+if action == "join":
     wanted = form.get("sid", [""])[0].strip()
     if session_exists(wanted):
         sid = wanted
         session = load_session(sid)
         set_cookie("sid", sid, "; HttpOnly")
-        message = "Bu tarayıcı artık o oturumu kullanıyor: sunucu seni sadece sid'e bakarak tanıyor."
+        message = "This browser now uses that session: the server knows you only by the sid."
     else:
-        message = "Sunucuda böyle bir oturum yok."
+        message = "There is no such session on the server."
 
-if action == "sil":
+if action == "clear":
     for name in list(cookies):
         delete_cookie(name)
     if sid:
         os.remove(session_file(sid))
     sid = ""
     session = {}
-    message = "Bütün cookie'ler silindi ve sunucudaki oturum kaldırıldı. Yeni oturum için 'Yenile' linkine tıkla."
+    message = "All cookies were deleted and the session on the server was removed. Click 'Reload' to start a new session."
 else:
     if not sid:
         sid = secrets.token_hex(16)
-        session = {"olusturuldu": time.strftime("%H:%M:%S"), "istek_sayisi": 0}
+        session = {"created": time.strftime("%H:%M:%S"), "requests": 0}
         set_cookie("sid", sid, "; HttpOnly")
-    session["istek_sayisi"] = session.get("istek_sayisi", 0) + 1
+    session["requests"] = session.get("requests", 0) + 1
 
-    if action == "giris":
-        name = form.get("isim", [""])[0].strip()[:40]
+    if action == "login":
+        name = form.get("name", [""])[0].strip()[:40]
         if name:
-            session["isim"] = name
-    elif action == "cikis":
-        session.pop("isim", None)
-        message = "Çıkış yapıldı."
+            session["name"] = name
+    elif action == "logout":
+        session.pop("name", None)
+        message = "Logged out."
 
-    visits = cookies.get("ziyaret", "0")
+    visits = cookies.get("visits", "0")
     if visits.isdigit():
         visits = int(visits) + 1
     else:
         visits = 1
-    set_cookie("ziyaret", str(visits), f"; Max-Age={YEAR}")
+    set_cookie("visits", str(visits), f"; Max-Age={YEAR}")
 
     save_session(sid, session)
 
-if session.get("isim"):
-    name = html.escape(session["isim"])
-    login = f'<p>Hoş geldin, <b>{name}</b>! <a href="/cookies.py?islem=cikis">Çıkış yap</a></p>'
-elif action == "sil":
+if session.get("name"):
+    name = html.escape(session["name"])
+    login = f'<p>Welcome, <b>{name}</b>! <a href="/cookies.py?action=logout">Log out</a></p>'
+elif action == "clear":
     login = ""
 else:
-    login = """<form method="POST" action="/cookies.py?islem=giris">
-        <input name="isim" placeholder="İsmin" required><button>Giriş yap</button>
+    login = """<form method="POST" action="/cookies.py?action=login">
+        <input name="name" placeholder="Your name" required><button>Log in</button>
     </form>"""
 
 session_rows = ""
 for fname in sorted(os.listdir(SESSION_DIR)):
     other_sid = fname.removesuffix(".json")
     other = load_session(other_sid)
-    you = " (sen)" if other_sid == sid else ""
-    other_name = html.escape(other.get("isim", "-"))
-    session_rows += f"<tr><td><code>{other_sid[:8]}…</code>{you}</td><td>{other_name}</td><td>{other.get('istek_sayisi', 0)}</td></tr>\n"
+    you = " (you)" if other_sid == sid else ""
+    other_name = html.escape(other.get("name", "-"))
+    session_rows += f"<tr><td><code>{other_sid[:8]}…</code>{you}</td><td>{other_name}</td><td>{other.get('requests', 0)}</td></tr>\n"
 
 if message:
     message = f"<p><b>{html.escape(message)}</b></p>"
@@ -132,63 +132,63 @@ if message:
 if raw_cookie:
     cookie_header = html.escape("Cookie: " + raw_cookie)
 else:
-    cookie_header = "(Cookie header'ı yok: tarayıcının bu sayfaya ait cookie'si yok)"
+    cookie_header = "(no Cookie header: the browser has no cookie for this page)"
 
 if set_cookies:
     set_cookie_lines = html.escape("\n".join("Set-Cookie: " + c for c in set_cookies))
 else:
-    set_cookie_lines = "(bu cevapta Set-Cookie yok)"
+    set_cookie_lines = "(no Set-Cookie in this response)"
 
 if session:
     session_json = html.escape(json.dumps(session, ensure_ascii=False, indent=2))
     session_path = session_file(sid)
 else:
-    session_json = "(oturum yok)"
+    session_json = "(no session)"
     session_path = "-"
 
-visit_count = html.escape(cookies.get("ziyaret", "-"))
+visit_count = html.escape(cookies.get("visits", "-"))
 
 print("Content-Type: text/html; charset=UTF-8\r")
 for line in set_cookies:
     print(f"Set-Cookie: {line}\r")
 print("\r")
 print(f"""<!DOCTYPE html>
-<html lang="tr">
+<html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>Cookie ve oturum</title>
+    <title>Cookies and sessions</title>
 </head>
 <body>
-    <p><a href="/">Ana sayfa</a></p>
-    <h1>Cookie ve oturum</h1>
+    <p><a href="/">Home</a></p>
+    <h1>Cookies and sessions</h1>
     {message}
-    <h2>Ziyaret sayacı (cookie)</h2>
-    <p>Bu sayfayı <b>{visit_count}</b> kez açtın. Sayı tarayıcıdaki <code>ziyaret</code> cookie'sinde duruyor.</p>
-    <h2>Giriş (session)</h2>
+    <h2>Visit counter (cookie)</h2>
+    <p>You opened this page <b>{visit_count}</b> times. The number is kept in the <code>visits</code> cookie in your browser.</p>
+    <h2>Login (session)</h2>
     {login}
-    <p>Bu oturumdaki istek sayısı: {session.get("istek_sayisi", 0)}</p>
-    <p>Oturum kimliğin (sid): <code>{sid or "-"}</code></p>
+    <p>Requests in this session: {session.get("requests", 0)}</p>
+    <p>Your session id (sid): <code>{sid or "-"}</code></p>
     <p>
-        <a href="/cookies.py">Yenile</a> ·
-        <a href="/cookies.py?islem=sil">Bütün cookie'leri sil</a>
+        <a href="/cookies.py">Reload</a> ·
+        <a href="/cookies.py?action=clear">Delete all cookies</a>
     </p>
-    <h2>Başka bir oturuma katıl</h2>
-    <p>Başka bir tarayıcıdaki sid'i buraya yapıştır: sunucu o oturumun sahibi olduğunu sanır.</p>
-    <form method="POST" action="/cookies.py?islem=katil">
-        <input name="sid" size="40" placeholder="32 karakterlik sid" required><button>Katıl</button>
+    <h2>Join another session</h2>
+    <p>Paste the sid from another browser here: the server will think you own that session.</p>
+    <form method="POST" action="/cookies.py?action=join">
+        <input name="sid" size="40" placeholder="32 character sid" required><button>Join</button>
     </form>
-    <h2>Sunucudaki oturumlar</h2>
+    <h2>Sessions on the server</h2>
     <table border="1" cellpadding="4">
-        <tr><th>sid</th><th>isim</th><th>istek</th></tr>
+        <tr><th>sid</th><th>name</th><th>requests</th></tr>
         {session_rows}
     </table>
-    <h2>Cookie paneli</h2>
-    <h3>1. Tarayıcının bu istekte gönderdiği <code>Cookie</code> header'ı</h3>
+    <h2>Cookie panel</h2>
+    <h3>1. The <code>Cookie</code> header the browser sent with this request</h3>
     <pre>{cookie_header}</pre>
-    <h3>2. Sunucunun bu cevapta gönderdiği <code>Set-Cookie</code> satırları</h3>
+    <h3>2. The <code>Set-Cookie</code> lines the server sent in this response</h3>
     <pre>{set_cookie_lines}</pre>
-    <h3>3. Sunucuda saklanan oturum (session)</h3>
-    <p>Dosya: <code>{session_path}</code></p>
+    <h3>3. The session stored on the server</h3>
+    <p>File: <code>{session_path}</code></p>
     <pre>{session_json}</pre>
 </body>
 </html>""")

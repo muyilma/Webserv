@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="tr">
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -10,18 +10,18 @@
     <main>
         <section>
             <h2>webserv</h2>
-            <p>C++98 ile yazılmış, epoll tabanlı, non-blocking bir HTTP/1.1 sunucusu. Bu site sunucunun
-            özelliklerini tarayıcıdan tek tek denemek için hazırlandı.</p>
+            <p>A non-blocking, epoll based HTTP/1.1 server written in C++98. This site shows the
+            features of the server one by one in the browser.</p>
         </section>
         <section>
-            <h2>Sayfalar</h2>
+            <h2>Pages</h2>
             <ul>
-                <li><a href="/hesap.py">Hesap makinesi</a> <span>— GET query string, aynı hesap Python ve PHP ile (çoklu CGI)</span></li>
-                <li><a href="/derleyici.py">Online C/C++ derleyici</a> <span>— POST body CGI'a, gcc/g++ ile derle ve çalıştır</span></li>
-                <li><a href="/cookies.py">Cookie ve oturum</a> <span>— ziyaret sayacı (cookie) ve isimle giriş (session)</span></li>
-                <li><a href="/cgi/cwd.py">Göreli yol</a> <span>— CGI kendi klasöründe çalışıyor, yanındaki data.txt'yi göreli yolla okuyor</span></li>
-                <li><a href="/durum.html">Durum kodları</a> <span>— 201, 301, 403, 404, 405, 413, 502, 504...</span></li>
-                <li><a href="http://127.0.0.1:4243/">İkinci site (port 4243)</a> <span>— farklı port, farklı içerik</span></li>
+                <li><a href="/calc.py">Calculator</a> <span>— GET query string, the same calculation in Python and PHP (multiple CGI)</span></li>
+                <li><a href="/compiler.py">Online C/C++ compiler</a> <span>— POST body to CGI, compile and run with gcc/g++</span></li>
+                <li><a href="/cookies.py">Cookies and sessions</a> <span>— visit counter (cookie) and login with a name (session)</span></li>
+                <li><a href="/cgi/cwd.py">Relative path</a> <span>— the CGI runs in its own directory and reads data.txt next to it with a relative path</span></li>
+                <li><a href="/status.html">Status codes</a> <span>— 201, 301, 403, 404, 405, 413, 502, 504...</span></li>
+                <li><a href="http://127.0.0.1:4243/">Second site (port 4243)</a> <span>— different port, different content</span></li>
             </ul>
         </section>
     </main>
