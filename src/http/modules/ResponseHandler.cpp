@@ -5,15 +5,8 @@
 #include "../../../includes/http/RequestHandler.hpp"
 #include "../../../includes/core/Utils.hpp"
 #include <algorithm>
-#include <cstddef>
-#include <string>
 #include <unistd.h>
-#include <vector>
-#include <dirent.h>
-#include <cstdio>
-#include <cstdlib>
 #include <fstream>
-#include <iterator>
 #include <sys/stat.h>
 
 static std::string htmlEscape(const std::string& s)

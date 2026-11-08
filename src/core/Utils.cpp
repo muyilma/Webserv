@@ -1,6 +1,5 @@
 #include "../../includes/core/Utils.hpp"
 #include <sstream>
-#include <cctype>
 #include <cstring>
 #include <climits>
 #include <netdb.h>

@@ -3,22 +3,12 @@
 #include "../../includes/http/HttpResponse.hpp"
 #include "../../includes/http/modules/ResponseHandler.hpp"
 #include "../../includes/core/Utils.hpp"
-#include <csignal>
 #include <algorithm>
-#include <cstddef>
 #include <fcntl.h>
 #include <fstream>
 #include <sstream>
 #include <iostream>
-#include <map>
-#include <ostream>
-#include <sys/epoll.h>
-#include <string>
-#include <sys/stat.h>
-#include <sys/types.h>
 #include <sys/wait.h>
-#include <unistd.h>
-#include <vector>
 
 
 RequestHandler::RequestHandler(const ServerConfig& server) : server(&server), cgiActive(false), cgiPid(-1), cgiPipeFd(-1), cgiStdinFd(-1), cgiInOffset(0)

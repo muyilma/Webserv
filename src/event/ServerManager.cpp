@@ -2,7 +2,6 @@
 #include "../../includes/http/RequestHandler.hpp"
 #include "../../includes/core/Utils.hpp"
 #include <csignal>
-#include <new>
 
 ServerManager::ServerManager(const Config& config)
 {
@@ -296,7 +295,7 @@ void ServerManager::handleClientRead(int client_fd)
             epoll_ctl(_epoll_fd, EPOLL_CTL_MOD, client_fd, &event);
         }
         else if (_clients[client_fd].getParseState() == PARSE_ERROR)
-        {//buraya bakılacak
+        {
             HttpResponse err = errorResponse(_clients[client_fd], 400);
             err.headers["Connection"] = "close";
             _clients[client_fd].prepareResponse(err.serialize());
@@ -322,11 +321,11 @@ void ServerManager::handleClientWrite(int client_fd)
     if (!client.hasPendingData())
     {
         HttpRequest &req = client.getParserObj().getParsedRequest();
-        req.server_port = client.getServerPort(); // keremin tarafta kullanılması için var bu neden lazım
+        req.server_port = client.getServerPort();
 
         if (req.version.compare(0, 5, "HTTP/") == 0 && req.version != "HTTP/1.0" && req.version != "HTTP/1.1")
         {
-            HttpResponse err = errorResponse(client, 505); //httpResponse html ve istek üretiyor
+            HttpResponse err = errorResponse(client, 505);
             err.headers["Connection"] = "close";
             client.prepareResponse(err.serialize());
         }
@@ -522,7 +521,7 @@ void ServerManager::checkTimeouts()
 
         if (now - client.getLastActivity() > 30)
         {
-            if (client.getState() == PROCESSING)//cgi işlemi ise sonsuz kadar çalışabilcek mi
+            if (client.getState() == PROCESSING)
             {
                 std::map<int, int>::iterator cgi_it = _cgi_to_client.begin();
                 while (cgi_it != _cgi_to_client.end()) {
