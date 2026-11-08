@@ -22,7 +22,11 @@ if not sid.isalnum() or not os.path.exists(os.path.join(SESSION_DIR, sid)):
 session_file = os.path.join(SESSION_DIR, sid)
 
 with open(session_file) as f:
-    visits = int(f.read() or 0) + 1
+    visits = f.read()
+if visits.isdigit():
+    visits = int(visits) + 1
+else:
+    visits = 1
 with open(session_file, "w") as f:
     f.write(str(visits))
 
