@@ -1,0 +1,90 @@
+webserv evaluation commands (conf/default.conf, ports 9000 and 9001)
+
+Start:
+    make re && ./webserv conf/default.conf
+    B=http://127.0.0.1:9000
+
+1. Basic methods
+    curl -i $B/                          # 200
+    curl -i $B/missing                   # 404, custom 404.html from the config
+    curl -i -X DELETE $B/index.html      # 405 (/ allows GET POST only)
+    curl -i -X FOO $B/                   # 405, server does not crash
+    curl -i -X PUT $B/                   # 405
+    curl -i -X POST -d x $B/index.html   # 403 (upload is off in /)
+    curl -I $B/                          # 405 (HEAD is not allowed in /)
+
+2. Image upload (--data-binary)
+    # use any image, or create a small PNG:
+    echo 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=' | base64 -d > cat.png
+
+    curl -i -X POST --data-binary @cat.png -H "Content-Type: image/png" $B/uploads/cat.png   # 201, Location: /uploads/cat.png
+    curl -s $B/uploads/cat.png | cmp - cat.png && echo same                                   # same bytes
+    curl -s -o /dev/null -w '%{content_type}\n' $B/uploads/cat.png                           # image/png
+    # browser: http://127.0.0.1:9000/uploads/cat.png shows the image
+    curl -i $B/uploads/                  # 200, autoindex lists cat.png
+    curl -i -X DELETE $B/uploads/cat.png # 204
+    curl -i $B/uploads/cat.png           # 404
+    curl -i -X POST --data-binary @cat.png $B/uploads/   # 201, Location: /uploads/upload_N
+
+3. Config
+    curl -i $B/old                       # 301, Location: /
+    curl -i $B/uploads                   # 301, Location: /uploads/
+    curl -i $B/forbidden/                # 404 (no index, autoindex off)
+    curl -i -X DELETE $B/forbidden/x     # 403 (no upload_store)
+    curl -i http://127.0.0.1:9001/       # 200, second site (other port, other root)
+    curl -i -H "Host: localhost" $B/     # 200
+    curl -i --resolve localhost:9000:127.0.0.1 http://localhost:9000/   # 200
+
+    # body limit (100 bytes in /limit)
+    curl -i -X POST -d small $B/limit/                                   # 201
+    curl -i -X POST -d "$(head -c 200 /dev/zero | tr '\0' x)" $B/limit   # 413
+    curl -i $B/limit                                                     # 405 (POST only)
+
+    # same port twice, in a second terminal:
+    ./webserv conf/default.conf          # bind error, exits
+
+4. CGI
+    curl -i "$B/calc.py?a=2&b=3&op=mul"     # 200, Python, GET query string
+    curl -i "$B/calc.php?a=2&b=3&op=mul"    # 200, PHP
+    curl -i -X POST -d "lang=c&code=int main(){return 0;}" $B/compiler.py   # 200, POST body to CGI
+    curl -i $B/cgi/cwd.py                   # 200, script runs in its own folder (reads data.txt)
+    curl -i $B/broken.py                    # 502 (script with a syntax error)
+    curl -i -m 40 $B/infinite.py            # 504 after ~30 s, server keeps answering
+    curl -i -X POST -H "Transfer-Encoding: chunked" --data-binary @cat.png $B/uploads/chunk.png   # 201
+
+    # cookies and session
+    curl -i $B/cookies.py | grep -i set-cookie                    # sid (HttpOnly) and visits
+    curl -s -c jar -b jar $B/cookies.py > /dev/null; curl -s -c jar -b jar $B/cookies.py | grep -i visit   # counter goes up
+    curl -i -c jar -b jar -X POST -d "name=test" "$B/cookies.py?action=login"
+
+5. Raw requests with nc
+    # (printf ...; sleep 1) works with every nc version, -q does not exist everywhere
+    (printf 'GET / HTTP/1.1\r\nHost: localhost\r\n\r\n'; sleep 1) | nc 127.0.0.1 9000      # 200
+    (printf 'GET / HTTP/1.0\r\n\r\n'; sleep 1) | nc 127.0.0.1 9000                         # 200
+    (printf 'GET / HTTP/1.1\r\n\r\n'; sleep 1) | nc 127.0.0.1 9000                         # 400 (no Host)
+    (printf 'HELLO\r\n\r\n'; sleep 1) | nc 127.0.0.1 9000                                  # 400
+    (printf 'GET / HTTP/2.0\r\nHost: x\r\n\r\n'; sleep 1) | nc 127.0.0.1 9000              # 505
+    (printf 'FOO / HTTP/1.1\r\nHost: x\r\n\r\n'; sleep 1) | nc 127.0.0.1 9000              # 405
+    (printf 'GET /../../etc/passwd HTTP/1.1\r\nHost: x\r\n\r\n'; sleep 1) | nc 127.0.0.1 9000   # 400
+    (printf 'POST /uploads/nc.txt HTTP/1.1\r\nHost: x\r\nContent-Length: 5\r\n\r\nhello'; sleep 1) | nc 127.0.0.1 9000   # 201
+    (printf 'DELETE /uploads/nc.txt HTTP/1.1\r\nHost: x\r\n\r\n'; sleep 1) | nc 127.0.0.1 9000                           # 204
+    (printf 'POST /limit HTTP/1.1\r\nHost: x\r\nContent-Length: 500\r\n\r\n'; sleep 1) | nc 127.0.0.1 9000              # 413 without waiting for the body
+    (printf 'POST /uploads/nc2.txt HTTP/1.1\r\nHost: x\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n6\r\n world\r\n0\r\n\r\n'; sleep 1) | nc 127.0.0.1 9000   # 201, file contains "hello world"
+
+    # two requests on one connection (keep-alive)
+    (printf 'GET / HTTP/1.1\r\nHost: x\r\n\r\nGET /old HTTP/1.1\r\nHost: x\r\n\r\n'; sleep 1) | nc 127.0.0.1 9000 | grep -a "^HTTP"   # 200 then 301
+
+    # request sent in two parts (non-blocking read)
+    (printf 'GET / HTTP/1.1\r\nHost: x\r\n'; sleep 1; printf '\r\n'; sleep 1) | nc 127.0.0.1 9000 | head -1   # 200
+
+6. Siege and stress
+    siege -b -c 25 -t 30S $B/            # Availability >= 99.5 %
+    siege -b $B/                         # no time limit, stop with Ctrl+C, server stays up
+
+    # memory before and after siege, must not keep growing
+    ps -o rss= -p $(pgrep -x webserv)
+    # hanging connections a few seconds after siege, should be close to 0
+    ss -tan | grep ':9000' | grep -c ESTAB
+
+Cleanup:
+    rm -f cat.png jar html/uploads/upload_* html/uploads/nc.txt html/uploads/nc2.txt html/uploads/chunk.png html/limit/upload_*
