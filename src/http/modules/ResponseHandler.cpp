@@ -3,7 +3,6 @@
 #include "../../../includes/http/HttpRequest.hpp"
 #include "../../../includes/http/HttpResponse.hpp"
 #include "../../../includes/http/RequestHandler.hpp"
-#include "../../../includes/core/Mime.hpp"
 #include "../../../includes/core/Utils.hpp"
 #include <algorithm>
 #include <cstddef>
@@ -84,8 +83,6 @@ static int check_stat(struct stat &info, const std::string& diskPath)
 		// errno kullanmak yasak; access() ile varlik/yetki ayirt et
 		if (::access(diskPath.c_str(), F_OK) == -1)
 			return 404;
-		if (::access(diskPath.c_str(), R_OK) == -1)
-			return 403;
 		return 500;
 	}
 	return 1;
@@ -150,7 +147,7 @@ HttpResponse ResponseHandler::serveFile(const std::string& diskPath,const Server
 	x.body.assign(first, last);
 
 	x.status = 200;
-	x.headers["Content-Type"] = mimeType(diskPath);
+	x.headers["Content-Type"] = utils::mimeType(diskPath);
 	return x;
 }
 
