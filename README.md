@@ -25,8 +25,8 @@ The `html/` directory is a small demo site that shows each feature in the browse
 
 ### Requirements
 
-A C++ compiler (`c++`) and `make`. The demo site also uses `python3`, `php-cgi`, `gcc`
-and `g++`.
+A C++ compiler (`c++`) and `make`. The demo site also uses `python3`, `php-cgi`, `node`
+and `cc`.
 
 ### Build
 
@@ -59,7 +59,7 @@ Routes on port 4242:
 
 | Route | What it shows |
 |---|---|
-| `/` | Static files, `index.html`, CGI for `.py`, `.php` and `.c`, custom 404 page |
+| `/` | Static files, `index.html`, CGI for `.py`, `.php`, `.c` and `.js`, custom 404 page |
 | `/uploads` | `GET`, `POST` (upload) and `DELETE`, directory listing |
 | `/limit` | `POST` only, body limit of 100 bytes (`413` when larger) |
 | `/forbidden` | `DELETE` allowed but no upload directory (`403`) |
@@ -69,12 +69,11 @@ Routes on port 4242:
 
 | Page | Feature |
 |---|---|
-| `/calc.py`, `/calc.php` | The same calculator in Python and PHP (CGI with `GET`) |
-| `/compiler.py` | Compiles and runs C/C++ code sent in the `POST` body |
 | `/cookies.py` | Visit counter in a cookie, login stored in a server-side session |
 | `/cgi/cwd.py` | CGI reads `data.txt` next to it with a relative path |
 | `/status.html` | Requests that return 200, 201, 301, 403, 404, 405, 413, 502 and 504 |
-| `/broken.py`, `/infinite.py` | Broken CGI (`502`) and never-ending CGI (`504`) |
+| `/broken.py` | Broken CGI (`502`) |
+| `/infinite.py`, `/infinite.js` | The same never-ending CGI in Python and JavaScript (`504`), more than one CGI type |
 
 Examples with `curl`:
 
@@ -116,4 +115,4 @@ We used AI in two places:
 - **Planning:** while designing the overall structure of the project, to discuss the
   architecture (configuration parsing, event loop, request handling, CGI).
 - **Demo site (`html/`):** to help write the HTML pages and the CGI scripts in it
-  (`cookies.py`, `compiler.py`, `calc.py`, `calc.php`, `cwd.py` and the others).
+  (`cookies.py`, `cwd.py`, `infinite.py`, `infinite.js` and the others).

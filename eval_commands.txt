@@ -44,12 +44,13 @@ Start:
     ./webserv conf/default.conf          # bind error, exits
 
 4. CGI
-    curl -i "$B/calc.py?a=2&b=3&op=mul"     # 200, Python, GET query string
-    curl -i "$B/calc.php?a=2&b=3&op=mul"    # 200, PHP
-    curl -i -X POST -d "lang=c&code=int main(){return 0;}" $B/compiler.py   # 200, POST body to CGI
     curl -i $B/cgi/cwd.py                   # 200, script runs in its own folder (reads data.txt)
     curl -i $B/broken.py                    # 502 (script with a syntax error)
-    curl -i -m 40 $B/infinite.py            # 504 after ~30 s, server keeps answering
+    curl -i -m 40 $B/infinite.py            # 504 after ~30 s, server keeps answering (Python)
+    curl -i -m 40 $B/infinite.js            # 504 after ~30 s, same test in JavaScript (multiple CGI)
+    # both at once, the server still answers other requests meanwhile:
+    curl -s -o /dev/null -w '%{http_code}\n' -m 40 $B/infinite.py & curl -s -o /dev/null -w '%{http_code}\n' -m 40 $B/infinite.js & curl -i $B/; wait
+    curl -i -X POST -d "name=test" "$B/cookies.py?action=login"   # 200, POST body to CGI
     curl -i -X POST -H "Transfer-Encoding: chunked" --data-binary @cat.png $B/uploads/chunk.png   # 201
 
     # cookies and session
