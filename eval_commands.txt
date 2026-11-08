@@ -35,6 +35,8 @@ curl -i http://127.0.0.1:9000/limit                                             
 
 # 4. CGI
 curl -i http://127.0.0.1:9000/cgi/cwd.py                # 200
+curl -i http://127.0.0.1:9000/cgi/hello.py              # 200, form
+curl -i -X POST -d name=Ali http://127.0.0.1:9000/cgi/hello.py   # 200, Merhaba Ali
 curl -i http://127.0.0.1:9000/broken.py                 # 502
 curl -i -m 40 http://127.0.0.1:9000/infinite.py         # 504
 curl -i -m 40 http://127.0.0.1:9000/infinite.js         # 504
