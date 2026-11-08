@@ -9,3 +9,5 @@ __pycache__/
 
 html/uploads/*
 !html/uploads/.keep
+html/limit/*
+!html/limit/.keep
