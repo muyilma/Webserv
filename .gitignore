@@ -19,5 +19,5 @@ multi_cgi_test.conf
 YoupiBanane/
 __pycache__/
 
-demo/uploads/*
-!demo/uploads/.keep
+html/uploads/*
+!html/uploads/.keep
