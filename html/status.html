@@ -42,10 +42,10 @@
     <h2>From the terminal</h2>
     <p>An HTML form can only send GET and POST, so these use curl:</p>
     <pre>
-curl -i -X DELETE http://127.0.0.1:4242/uploads/status-test.txt   # 204
-curl -i -X DELETE http://127.0.0.1:4242/forbidden/file            # 403
-curl -i -X DELETE http://127.0.0.1:4242/index.html                # 405
-curl -i -X FOO    http://127.0.0.1:4242/                          # 405
+curl -i -X DELETE http://127.0.0.1:9000/uploads/status-test.txt   # 204
+curl -i -X DELETE http://127.0.0.1:9000/forbidden/file            # 403
+curl -i -X DELETE http://127.0.0.1:9000/index.html                # 405
+curl -i -X FOO    http://127.0.0.1:9000/                          # 405
     </pre>
 </body>
 </html>

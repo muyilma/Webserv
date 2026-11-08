@@ -52,10 +52,10 @@ Stop the server with `Ctrl+C`.
 
 | Address | Content |
 |---|---|
-| http://127.0.0.1:4242 | Demo site in `html/` |
-| http://127.0.0.1:4243 | Second site in `html/site2/` |
+| http://127.0.0.1:9000 | Demo site in `html/` |
+| http://127.0.0.1:9001 | Second site in `html/site2/` |
 
-Routes on port 4242:
+Routes on port 9000:
 
 | Route | What it shows |
 |---|---|
@@ -78,12 +78,12 @@ Routes on port 4242:
 Examples with `curl`:
 
 ```sh
-curl -i http://127.0.0.1:4242/
-curl -i -X POST --data-binary 'hello' http://127.0.0.1:4242/uploads/hello.txt
-curl -i http://127.0.0.1:4242/uploads/hello.txt
-curl -i -X DELETE http://127.0.0.1:4242/uploads/hello.txt
-curl -i -X POST -H "Content-Type: plain/text" --data "short body" http://127.0.0.1:4242/limit
-curl -i -X FOO http://127.0.0.1:4242/
+curl -i http://127.0.0.1:9000/
+curl -i -X POST --data-binary 'hello' http://127.0.0.1:9000/uploads/hello.txt
+curl -i http://127.0.0.1:9000/uploads/hello.txt
+curl -i -X DELETE http://127.0.0.1:9000/uploads/hello.txt
+curl -i -X POST -H "Content-Type: plain/text" --data "short body" http://127.0.0.1:9000/limit
+curl -i -X FOO http://127.0.0.1:9000/
 ```
 
 ## Resources
