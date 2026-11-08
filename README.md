@@ -69,7 +69,7 @@ Routes on port 9000:
 
 | Page | Feature |
 |---|---|
-| `/cookies.py` | Visit counter in a cookie, login stored in a server-side session |
+| `/cookies.py` | Theme saved in a cookie, visit counter kept in a server-side session |
 | `/cgi/cwd.py` | CGI reads `data.txt` next to it with a relative path |
 | `/status.html` | Requests that return 200, 201, 301, 403, 404, 405, 413, 502 and 504 |
 | `/broken.py` | Broken CGI (`502`) |
