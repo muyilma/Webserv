@@ -50,13 +50,16 @@ Start:
     curl -i -m 40 $B/infinite.js            # 504 after ~30 s, same test in JavaScript (multiple CGI)
     # both at once, the server still answers other requests meanwhile:
     curl -s -o /dev/null -w '%{http_code}\n' -m 40 $B/infinite.py & curl -s -o /dev/null -w '%{http_code}\n' -m 40 $B/infinite.js & curl -i $B/; wait
-    curl -i -X POST -d "name=test" "$B/cookies.py?action=login"   # 200, POST body to CGI
+    curl -i -X POST -d "name=test" $B/cookies.py   # 200, POST body to CGI
     curl -i -X POST -H "Transfer-Encoding: chunked" --data-binary @cat.png $B/uploads/chunk.png   # 201
 
     # cookies and session
     curl -i $B/cookies.py | grep -i set-cookie                    # sid (HttpOnly) and visits
     curl -s -c jar -b jar $B/cookies.py > /dev/null; curl -s -c jar -b jar $B/cookies.py | grep -i visit   # counter goes up
-    curl -i -c jar -b jar -X POST -d "name=test" "$B/cookies.py?action=login"
+    curl -s -c jar -b jar -X POST -d "name=test" $B/cookies.py | grep Logged   # login, name stored in the session
+    curl -s -c jar -b jar $B/cookies.py | grep Logged                          # still logged in (same sid)
+    ls /tmp/webserv_sessions/                                                  # session files on the server
+    curl -s -c jar -b jar -X POST -d "name=" $B/cookies.py | grep "Log in"     # logout
 
 5. Raw requests with nc
     # (printf ...; sleep 1) works with every nc version, -q does not exist everywhere
