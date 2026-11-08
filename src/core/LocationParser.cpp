@@ -102,9 +102,8 @@ void ConfigParser::parse_cgi(std::vector<std::string>& tokens, size_t& i, Locati
         throw std::runtime_error("Config Error: 'cgi' must be 'cgi <extension> <interpreter>;'");
     location.cgi_pass[tokens[i + 1]] = tokens[i + 2];
 
-    //bu kontrolu yapalım mı?
-    // if (location.cgi_pass.find(tokens[i + 1]) != location.cgi_pass.end())    
-        // throw std::runtime_error("Config Error: Duplicate CGI extension '" + tokens[i + 1] + "' in location");
+     if (location.cgi_pass.find(tokens[i + 1]) != location.cgi_pass.end())    
+        throw std::runtime_error("Config Error: Duplicate CGI extension '" + tokens[i + 1] + "' in location");
     i += 3;
 }
 
