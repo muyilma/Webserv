@@ -14,17 +14,15 @@ Start:
     curl -I $B/                          # 405 (HEAD is not allowed in /)
 
 2. Image upload (--data-binary)
-    # use any image, or create a small PNG:
-    echo 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=' | base64 -d > cat.png
+    IMG=/home/iarslan/Desktop/asd.jpg
 
-    curl -i -X POST --data-binary @cat.png -H "Content-Type: image/png" $B/uploads/cat.png   # 201, Location: /uploads/cat.png
-    curl -s $B/uploads/cat.png | cmp - cat.png && echo same                                   # same bytes
-    curl -s -o /dev/null -w '%{content_type}\n' $B/uploads/cat.png                           # image/png
-    # browser: http://127.0.0.1:9000/uploads/cat.png shows the image
-    curl -i $B/uploads/                  # 200, autoindex lists cat.png
-    curl -i -X DELETE $B/uploads/cat.png # 204
-    curl -i $B/uploads/cat.png           # 404
-    curl -i -X POST --data-binary @cat.png $B/uploads/   # 201, Location: /uploads/upload_N
+    curl -i -X POST --data-binary @$IMG -H "Content-Type: image/jpeg" $B/uploads/asd.jpg   # 201, Location: /uploads/asd.jpg
+    curl -s $B/uploads/asd.jpg | cmp - $IMG && echo same                                   # same bytes
+    curl -s -o /dev/null -w '%{content_type}\n' $B/uploads/asd.jpg                        # image/jpeg
+    # browser: http://127.0.0.1:9000/uploads/asd.jpg shows the image
+    curl -i $B/uploads/                  # 200, autoindex lists asd.jpg
+    curl -i -X DELETE $B/uploads/asd.jpg # 204
+    curl -i $B/uploads/asd.jpg           # 404
 
 3. Config
     curl -i $B/old                       # 301, Location: /
@@ -50,7 +48,7 @@ Start:
     curl -i -m 40 $B/infinite.js            # 504 after ~30 s, same test in JavaScript (multiple CGI)
     # both at once, the server still answers other requests meanwhile:
     curl -s -o /dev/null -w '%{http_code}\n' -m 40 $B/infinite.py & curl -s -o /dev/null -w '%{http_code}\n' -m 40 $B/infinite.js & curl -i $B/; wait
-    curl -i -X POST -H "Transfer-Encoding: chunked" --data-binary @cat.png $B/uploads/chunk.png   # 201
+    curl -i -X POST -H "Transfer-Encoding: chunked" --data-binary @$IMG $B/uploads/chunk.jpg   # 201
 
     # cookies and session (browser: http://127.0.0.1:9000/cookies.py)
     #   "Change theme" sets the theme cookie with JavaScript, F5 keeps it
@@ -92,4 +90,4 @@ Start:
     ss -tan | grep ':9000' | grep -c ESTAB
 
 Cleanup:
-    rm -f cat.png jar html/uploads/upload_* html/uploads/nc.txt html/uploads/nc2.txt html/uploads/chunk.png html/limit/upload_*
+    rm -f jar html/uploads/nc.txt html/uploads/nc2.txt html/uploads/chunk.jpg html/limit/upload_*
