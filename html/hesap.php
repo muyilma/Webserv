@@ -34,14 +34,13 @@ function option($value, $label, $op) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Hesap makinesi (PHP)</title>
-    <link rel="stylesheet" href="/style.css">
 </head>
 <body>
     <header><a href="/">webserv demo</a> / Hesap makinesi</header>
     <main>
         <section>
             <h2>Hesap makinesi — PHP</h2>
-            <p class="muted">Çalışan yorumlayıcı: PHP <?= PHP_VERSION ?></p>
+            <p>Çalışan yorumlayıcı: PHP <?= PHP_VERSION ?></p>
             <form method="GET" action="/hesap.php">
                 <input name="a" value="<?= htmlspecialchars($a) ?>" placeholder="a" size="8">
                 <select name="op"><?= option("topla", "+", $op) . option("cikar", "-", $op) . option("carp", "×", $op) . option("bol", "÷", $op) ?></select>

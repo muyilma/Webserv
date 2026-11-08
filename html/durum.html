@@ -2,53 +2,49 @@
 <html lang="tr">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Durum kodları</title>
-    <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-    <header><a href="/">webserv demo</a> / Durum kodları</header>
-    <main>
-        <section>
-            <h2>Durum kodları</h2>
-            <p class="muted">Her buton sunucuya gerçek bir istek gönderip dönen durum kodunu gösteriyor.
-            Linkler aynı isteği tarayıcıda açıyor.</p>
-            <table id="tests"></table>
-        </section>
-    </main>
-    <script>
-        const tests = [
-            ["200", "GET /index.html", "/index.html", {}],
-            ["201", "POST /uploads/durum-testi.txt (ham body)", "/uploads/durum-testi.txt", { method: "POST", body: "durum sayfasindan yuklendi\n" }],
-            ["301", "GET /eski (return 301 /)", "/eski", { redirect: "manual" }],
-            ["403", "DELETE /yasak/dosya (upload_store yok)", "/yasak/dosya", { method: "DELETE" }],
-            ["404", "GET /yok.html (ozel 404 sayfasi)", "/yok.html", {}],
-            ["405", "DELETE /index.html (sadece GET ve POST izinli)", "/index.html", { method: "DELETE" }],
-            ["413", "POST /limit, 1000 bayt (limit 100)", "/limit", { method: "POST", body: "x".repeat(1000) }],
-            ["405", "FOO / (bilinmeyen metot)", "/", { method: "FOO" }],
-            ["502", "GET /bozuk.py (syntax hatali CGI)", "/bozuk.py", {}],
-            ["504", "GET /sonsuz.py (bitmeyen CGI, ~30 sn surer)", "/sonsuz.py", {}],
-        ];
+    <p><a href="/">Ana sayfa</a></p>
+    <h1>Durum kodları</h1>
 
-        const table = document.getElementById("tests");
-        tests.forEach(([expected, label, url, options], i) => {
-            const row = table.insertRow();
-            const link = !options.method || options.method === "GET"
-                ? '<a href="' + url + '">' + label + '</a>' : label;
-            row.innerHTML = "<th>beklenen " + expected + "</th><td>" + link + "</td>"
-                + '<td><button type="button">Gönder</button> <span id="r' + i + '"></span></td>';
-            row.querySelector("button").addEventListener("click", async () => {
-                const out = document.getElementById("r" + i);
-                out.textContent = "bekleniyor...";
-                try {
-                    const res = await fetch(url, options);
-                    const code = res.type === "opaqueredirect" ? "301 (yonlendirme)" : res.status + " " + res.statusText;
-                    out.textContent = "-> " + code;
-                } catch (err) {
-                    out.textContent = "-> hata: " + err;
-                }
-            });
-        });
-    </script>
+    <h2>Tarayıcıdan</h2>
+    <table border="1" cellpadding="6">
+        <tr><th>Beklenen</th><th>İstek</th></tr>
+        <tr><td>200</td><td><a href="/index.html">GET /index.html</a></td></tr>
+        <tr><td>201</td><td>
+            <form method="POST" action="/uploads/durum-testi.txt">
+                POST /uploads/durum-testi.txt
+                <input name="icerik" value="durum sayfasindan yuklendi">
+                <button>Gönder</button>
+            </form>
+        </td></tr>
+        <tr><td>301</td><td><a href="/eski">GET /eski</a> (return 301 /)</td></tr>
+        <tr><td>404</td><td><a href="/yok.html">GET /yok.html</a> (özel 404 sayfası)</td></tr>
+        <tr><td>405</td><td>
+            <form method="POST" action="/yasak/">
+                POST /yasak/ (sadece GET ve DELETE izinli)
+                <button>Gönder</button>
+            </form>
+        </td></tr>
+        <tr><td>413</td><td>
+            <form method="POST" action="/limit">
+                POST /limit (limit 100 bayt)
+                <textarea name="metin" rows="2" cols="60">xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</textarea>
+                <button>Gönder</button>
+            </form>
+        </td></tr>
+        <tr><td>502</td><td><a href="/bozuk.py">GET /bozuk.py</a> (syntax hatalı CGI)</td></tr>
+        <tr><td>504</td><td><a href="/sonsuz.py">GET /sonsuz.py</a> (bitmeyen CGI, ~30 sn sürer)</td></tr>
+    </table>
+
+    <h2>Terminalden</h2>
+    <p>HTML formu sadece GET ve POST gönderebildiği için bunlar curl ile:</p>
+    <pre>
+curl -i -X DELETE http://127.0.0.1:4242/uploads/durum-testi.txt   # 204
+curl -i -X DELETE http://127.0.0.1:4242/yasak/dosya               # 403
+curl -i -X DELETE http://127.0.0.1:4242/index.html                # 405
+curl -i -X FOO    http://127.0.0.1:4242/                          # 405
+    </pre>
 </body>
 </html>

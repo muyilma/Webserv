@@ -43,14 +43,13 @@ print("""<!DOCTYPE html>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Hesap makinesi (Python)</title>
-    <link rel="stylesheet" href="/style.css">
 </head>
 <body>
     <header><a href="/">webserv demo</a> / Hesap makinesi</header>
     <main>
         <section>
             <h2>Hesap makinesi — Python</h2>
-            <p class="muted">Çalışan yorumlayıcı: Python %s</p>
+            <p>Çalışan yorumlayıcı: Python %s</p>
             <form method="GET" action="/hesap.py">
                 <input name="a" value="%s" placeholder="a" size="8">
                 <select name="op">%s%s%s%s</select>

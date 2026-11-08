@@ -75,17 +75,16 @@ print("""<!DOCTYPE html>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Online C/C++ derleyici</title>
-    <link rel="stylesheet" href="/style.css">
 </head>
 <body>
     <header><a href="/">webserv demo</a> / Online C/C++ derleyici</header>
     <main>
         <section>
             <h2>Online C/C++ derleyici</h2>
-            <p class="muted">Kod POST body ile bu CGI script'ine gidiyor; script gcc/g++ ile derleyip çalıştırıyor.
+            <p>Kod POST body ile bu CGI script'ine gidiyor; script gcc/g++ ile derleyip çalıştırıyor.
             Örnekler: <a href="?ornek=merhaba">merhaba</a> · <a href="?ornek=girdi">stdin</a> ·
             <a href="?ornek=hata">derleme hatası</a> · <a href="?ornek=sonsuz">sonsuz döngü</a></p>
-            <form method="POST" action="/derleyici.py" class="stack">
+            <form method="POST" action="/derleyici.py">
                 <select name="dil">
                     <option value="c"%s>C (gcc)</option>
                     <option value="cpp"%s>C++ (g++)</option>

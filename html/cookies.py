@@ -137,7 +137,6 @@ print("""<!DOCTYPE html>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Cookie ve oturum</title>
-    <link rel="stylesheet" href="/style.css">
 </head>
 <body class="%s">
     <header><a href="/">webserv demo</a> / Cookie ve oturum</header>
