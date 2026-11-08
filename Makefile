@@ -16,13 +16,6 @@ all: $(NAME)
 $(NAME): $(OBJS)
 	$(CXX) -o $(NAME) $(CXXFLAGS) $(OBJS)
 
-run: $(NAME)
-	clear
-	./$(NAME) conf/default.conf
-
-leak:
-	valgrind ./$(NAME) conf/default.conf
-
 clean:
 	rm -rf $(OBJS)
 
@@ -31,4 +24,4 @@ fclean: clean
 
 re: fclean all
 
-.PHONY: all run leak clean fclean re
+.PHONY: all clean fclean re
